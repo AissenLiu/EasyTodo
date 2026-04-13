@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Plus, Edit2, Trash2, Bell, Bot as BotIcon, Monitor } from 'lucide-react';
+import { Plus, Edit2, Trash2, Bell, Bot as BotIcon, Monitor, CalendarDays } from 'lucide-react';
 import { useCommands } from '@/hooks/useCommands';
 import { useNow } from '@/hooks/useNow';
 import RightSidebar from '@/components/RightSidebar';
 import ReminderModal, { TaskReminderData, ReminderType } from '@/components/ReminderModal';
 import { Bot as BotType } from '@/components/BotEditor';
+import { compareTaskGroupDateDesc, formatTaskGroupDate, parseTaskGroupDate, toDateInputValue } from '@/lib/taskDates';
 
 type Task = {
   id: string;
@@ -30,8 +31,11 @@ type TaskGroup = {
   tasks: Task[];
 };
 
+type CompletionFilter = 'all' | 'active' | 'completed';
+
 export default function Home() {
   const now = useNow();
+  const todayDateInput = useMemo(() => toDateInputValue(now), [now]);
   const [newTaskText, setNewTaskText] = useState('');
   const [showCommands, setShowCommands] = useState(false);
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
@@ -39,9 +43,12 @@ export default function Home() {
   const inputContainerRef = useRef<HTMLDivElement>(null);
   
   const [taskGroups, setTaskGroups] = useState<TaskGroup[]>([]);
-  const [dateStr, setDateStr] = useState('');
+  const [selectedDateInput, setSelectedDateInput] = useState(() => toDateInputValue(new Date()));
+  const [followTodayForNewTask, setFollowTodayForNewTask] = useState(true);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [filterDate, setFilterDate] = useState<Date | null>(null);
+  const [completionFilter, setCompletionFilter] = useState<CompletionFilter>('all');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
   // Drag and drop state — use groupDate+taskId for stable identification
@@ -163,18 +170,20 @@ export default function Home() {
 
   useEffect(() => {
     fetchTasks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    setDateStr(`${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日`);
-  }, [now]);
+    if (followTodayForNewTask) {
+      setSelectedDateInput(todayDateInput);
+    }
+  }, [followTodayForNewTask, todayDateInput]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       setContextMenu(null);
       if (inputContainerRef.current && !inputContainerRef.current.contains(e.target as Node)) {
         setShowCommands(false);
+        setShowDatePicker(false);
       }
     };
     window.addEventListener('click', handleClickOutside);
@@ -186,6 +195,34 @@ export default function Home() {
       editInputRef.current.focus();
     }
   }, [editingTaskId]);
+
+  const selectedTaskDate = useMemo(() => {
+    return parseTaskGroupDate(selectedDateInput, now) || new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }, [selectedDateInput, now]);
+
+  const selectedTaskDateLabel = useMemo(() => formatTaskGroupDate(selectedTaskDate), [selectedTaskDate]);
+
+  const sortGroupsForDisplay = (groups: TaskGroup[]) => {
+    const pinnedGroups = groups.filter(group => group.date === '置顶待办');
+    const normalGroups = groups
+      .filter(group => group.date !== '置顶待办')
+      .sort((a, b) => compareTaskGroupDateDesc(a.date, b.date));
+
+    return [...pinnedGroups, ...normalGroups];
+  };
+
+  const handleNewTaskDateChange = (value: string) => {
+    if (!value) {
+      setFollowTodayForNewTask(true);
+      setSelectedDateInput(todayDateInput);
+      setShowDatePicker(false);
+      return;
+    }
+
+    setSelectedDateInput(value);
+    setFollowTodayForNewTask(value === todayDateInput);
+    setShowDatePicker(false);
+  };
 
   const toggleTask = async (groupIdx: number, taskId: string) => {
     const newGroups = [...taskGroups];
@@ -511,8 +548,14 @@ export default function Home() {
     }
   };
 
-  const createTask = async (id: string, text: string, completed: boolean = false, createdAtOverride?: string) => {
-    const groupDate = dateStr || '今天';
+  const createTask = async (
+    id: string,
+    text: string,
+    completed: boolean = false,
+    createdAtOverride?: string,
+    groupDateOverride?: string
+  ) => {
+    const groupDate = groupDateOverride || selectedTaskDateLabel;
     try {
       await fetch('/api/tasks', {
         method: 'POST',
@@ -562,13 +605,16 @@ export default function Home() {
 
     if (e.key === 'Enter' && newTaskText.trim() && !showCommands) {
       const text = newTaskText.trim();
-      const groupDate = dateStr;
+      const groupDate = selectedTaskDateLabel;
       
       const newGroups = [...taskGroups];
       let todayGroupIdx = newGroups.findIndex(g => g.date === groupDate);
       if (todayGroupIdx === -1) {
-        newGroups.unshift({ date: groupDate, tasks: [] });
-        todayGroupIdx = 0;
+        newGroups.push({ date: groupDate, tasks: [] });
+        const sortedGroups = sortGroupsForDisplay(newGroups);
+        todayGroupIdx = sortedGroups.findIndex(g => g.date === groupDate);
+        setTaskGroups(sortedGroups);
+        newGroups.splice(0, newGroups.length, ...sortedGroups);
       }
       
       const parts = text.split(' ');
@@ -589,12 +635,12 @@ export default function Home() {
           completed: false,
         }));
         newGroups[todayGroupIdx].tasks.unshift(...createdTasks);
-        setTaskGroups(newGroups);
+        setTaskGroups(sortGroupsForDisplay(newGroups));
 
         // Persist each task with an explicit created_at so they stay in A, B, C order (newest first = A first)
         for (let i = 0; i < createdTasks.length; i++) {
           const timestamp = new Date(now - i * 10).toISOString();
-          await createTask(createdTasks[i].id, createdTasks[i].text, false, timestamp);
+          await createTask(createdTasks[i].id, createdTasks[i].text, false, timestamp, groupDate);
         }
         // Refresh to get accurate order from server
         fetchTasks();
@@ -605,8 +651,8 @@ export default function Home() {
           text: text,
           completed: false,
         });
-        setTaskGroups(newGroups);
-        await createTask(tempId, text, false);
+        setTaskGroups(sortGroupsForDisplay(newGroups));
+        await createTask(tempId, text, false, undefined, groupDate);
       }
     }
   };
@@ -627,17 +673,35 @@ export default function Home() {
       baseGroups = baseGroups.filter(g => g.date === targetStr || g.date === '置顶待办');
     }
 
-    if (!globalSearchQuery.trim()) return baseGroups;
     const q = globalSearchQuery.toLowerCase();
     const result: TaskGroup[] = [];
     for (const group of baseGroups) {
-      const matchedTasks = group.tasks.filter(t => t.text.toLowerCase().includes(q));
+      const matchedTasks = group.tasks.filter(task => {
+        const matchesCompletion =
+          completionFilter === 'all' ||
+          (completionFilter === 'completed' ? task.completed : !task.completed);
+        const matchesSearch = !q.trim() || task.text.toLowerCase().includes(q);
+        return matchesCompletion && matchesSearch;
+      });
       if (matchedTasks.length > 0) {
         result.push({ date: group.date, tasks: matchedTasks });
       }
     }
     return result;
-  }, [taskGroups, globalSearchQuery, filterDate]);
+  }, [taskGroups, globalSearchQuery, filterDate, completionFilter]);
+
+  const completionFilterOptions: { key: CompletionFilter; label: string }[] = [
+    { key: 'all', label: '全部' },
+    { key: 'active', label: '未完成' },
+    { key: 'completed', label: '已完成' },
+  ];
+
+  const emptyStateMessage = useMemo(() => {
+    if (globalSearchQuery.trim() || filterDate || completionFilter !== 'all') {
+      return '当前筛选条件下没有待办';
+    }
+    return '还没有待办，开始添加吧';
+  }, [globalSearchQuery, filterDate, completionFilter]);
 
   return (
     <div className="flex-1 flex w-full h-full min-h-0 relative bg-white">
@@ -650,11 +714,70 @@ export default function Home() {
               <input
                 type="text"
                 placeholder="需要做些什么？ (输入 / 使用快捷指令)"
-                className="flex-1 text-[14px] bg-transparent focus:outline-none placeholder:text-gray-400 text-gray-900"
+                className="flex-1 min-w-0 text-[14px] bg-transparent focus:outline-none placeholder:text-gray-400 text-gray-900"
                 value={newTaskText}
                 onChange={handleInputChange}
                 onKeyDown={handleInputKeyDown}
               />
+              <div className="w-px self-stretch bg-gray-200/80" />
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowDatePicker(prev => !prev);
+                  }}
+                  className={`relative flex h-8 w-8 items-center justify-center rounded border transition-colors ${
+                    showDatePicker
+                      ? 'border-gray-300 bg-white text-gray-700 shadow-sm'
+                      : followTodayForNewTask
+                      ? 'border-transparent text-gray-400 hover:bg-gray-100 hover:text-gray-600'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                  }`}
+                  title={`新增到 ${selectedTaskDateLabel}`}
+                  aria-label="选择新增待办日期"
+                >
+                  <CalendarDays className="w-4 h-4" />
+                  {!followTodayForNewTask && (
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  )}
+                </button>
+
+                {showDatePicker && (
+                  <div
+                    className="absolute right-0 top-full z-30 mt-2 w-56 rounded-lg border border-gray-200 bg-white p-3 shadow-xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="mb-2 text-[12px] font-medium text-gray-700">选择新增日期</div>
+                    <input
+                      type="date"
+                      value={selectedDateInput}
+                      onChange={(e) => handleNewTaskDateChange(e.target.value)}
+                      className="w-full rounded border border-gray-200 px-3 py-2 text-[13px] text-gray-700 focus:outline-none focus:border-gray-400"
+                      aria-label="新增待办日期"
+                    />
+                    <div className="mt-2 text-[11px] text-gray-400">
+                      当前：{selectedTaskDateLabel}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => handleNewTaskDateChange(todayDateInput)}
+                        className="text-[11px] font-medium text-emerald-600 hover:text-emerald-700"
+                      >
+                        恢复今天
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowDatePicker(false)}
+                        className="text-[11px] text-gray-400 hover:text-gray-600"
+                      >
+                        关闭
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             
             {/* Command Suggestions Dropdown */}
@@ -706,12 +829,47 @@ export default function Home() {
               </div>
             )}
 
-            {globalSearchQuery && displayedTaskGroups.length === 0 && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] text-gray-400">状态</span>
+                <div className="inline-flex rounded-full border border-gray-200 bg-gray-50 p-1">
+                  {completionFilterOptions.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      onClick={() => setCompletionFilter(option.key)}
+                      className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${
+                        completionFilter === option.key
+                          ? 'bg-white text-gray-900 shadow-sm'
+                          : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {completionFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setCompletionFilter('all')}
+                  className="text-[12px] text-emerald-600 hover:text-emerald-700 font-medium"
+                >
+                  清除状态筛选
+                </button>
+              )}
+            </div>
+
+            {displayedTaskGroups.length === 0 && (
               <div className="text-center py-12 text-gray-400 text-[13px]">
-                未找到与 &quot;{globalSearchQuery}&quot; 相关的任务
+                {emptyStateMessage}
               </div>
             )}
-            {displayedTaskGroups.map((group: TaskGroup, groupIdx: number) => (
+            {displayedTaskGroups.map((group: TaskGroup) => {
+              const actualGroupIdx = taskGroups.findIndex(item => item.date === group.date);
+              if (actualGroupIdx === -1) return null;
+
+              return (
               <div 
                 key={group.date}
                 onDragOver={(e) => e.preventDefault()}
@@ -767,14 +925,14 @@ export default function Home() {
                         handleDragOver(e, group.date, taskIdx);
                       }}
                       onDragEnd={handleDragEnd}
-                      onContextMenu={(e) => handleContextMenu(e, groupIdx, task.id)}
+                      onContextMenu={(e) => handleContextMenu(e, actualGroupIdx, task.id)}
                       className={`flex items-center justify-between group cursor-grab active:cursor-grabbing py-2 px-3 -mx-3 hover:bg-gray-50/80 transition-colors ${
                         draggedItem?.groupDate === group.date && draggedItem?.taskId === task.id ? 'opacity-50' : ''
                       }`}
                     >
                       <div className="flex items-center gap-4 flex-1">
                         <div 
-                          onClick={() => toggleTask(groupIdx, task.id)}
+                          onClick={() => toggleTask(actualGroupIdx, task.id)}
                           className={`w-[18px] h-[18px] shrink-0 flex items-center justify-center border transition-all cursor-pointer ${
                             task.completed 
                               ? 'bg-gray-400 border-gray-400 text-white' 
@@ -803,16 +961,16 @@ export default function Home() {
                             type="text"
                             value={editTaskText}
                             onChange={(e) => setEditTaskText(e.target.value)}
-                            onBlur={() => saveEdit(groupIdx, task.id)}
+                            onBlur={() => saveEdit(actualGroupIdx, task.id)}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveEdit(groupIdx, task.id);
+                              if (e.key === 'Enter') saveEdit(actualGroupIdx, task.id);
                               if (e.key === 'Escape') setEditingTaskId(null);
                             }}
                             className="flex-1 text-[14px] bg-white border border-gray-200 px-2 py-1 focus:outline-none focus:border-gray-400"
                           />
                         ) : (
                           <span
-                            onClick={() => toggleTask(groupIdx, task.id)}
+                            onClick={() => toggleTask(actualGroupIdx, task.id)}
                             className={`text-[14px] transition-colors cursor-pointer flex-1 ${
                               task.completed
                                 ? 'text-gray-400'
@@ -851,7 +1009,7 @@ export default function Home() {
                           </div>
                         )}
                         <button
-                          onClick={() => setActiveReminderTask({ groupIdx, taskId: task.id })}
+                          onClick={() => setActiveReminderTask({ groupIdx: actualGroupIdx, taskId: task.id })}
                           className={`p-1 hover:bg-gray-200 transition-colors rounded ${task.reminder_type && task.reminder_type !== 'none' ? 'text-blue-500' : 'text-gray-400'}`}
                           title={task.reminder_time ? `提醒时间: ${new Date(task.reminder_time).toLocaleString()}` : "设置提醒"}
                         >
@@ -863,7 +1021,7 @@ export default function Home() {
                 </div>
                 )}
               </div>
-            ))}
+            )})}
           </div>
         </div>
       </div>

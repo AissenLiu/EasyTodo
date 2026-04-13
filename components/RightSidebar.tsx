@@ -5,6 +5,7 @@ import { Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Solar, Lunar, HolidayUtil } from 'lunar-typescript';
 import { useNow } from '@/hooks/useNow';
 import CountdownCalendarList from '@/components/CountdownCalendarList';
+import { parseTaskGroupDate } from '@/lib/taskDates';
 
 type Task = {
   id: string;
@@ -16,12 +17,6 @@ type TaskGroup = {
   date: string;
   tasks: Task[];
 };
-
-function parseChinaDateStr(str: string): Date | null {
-  const match = str.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
-  if (!match) return null;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
 
 export default function RightSidebar({ 
   onSearch,
@@ -67,7 +62,7 @@ export default function RightSidebar({
   const datesWithTasks = useMemo(() => {
     const set = new Set<string>();
     (Array.isArray(taskGroups) ? taskGroups : []).forEach(group => {
-      const d = parseChinaDateStr(group.date);
+      const d = parseTaskGroupDate(group.date);
       if (d) set.add(d.toDateString());
     });
     return set;

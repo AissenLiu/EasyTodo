@@ -1,5 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { compareTaskGroupDateDesc } from '@/lib/taskDates';
+
+function compareTaskOrder(
+  a: { sort_order?: number; created_at?: string },
+  b: { sort_order?: number; created_at?: string }
+) {
+  const aSort = a.sort_order ?? 0;
+  const bSort = b.sort_order ?? 0;
+  if (aSort !== bSort) return aSort - bSort;
+
+  const aCreatedAt = a.created_at || '';
+  const bCreatedAt = b.created_at || '';
+  if (aCreatedAt === bCreatedAt) return 0;
+  return aCreatedAt < bCreatedAt ? 1 : -1;
+}
 
 export async function GET() {
   try {
@@ -42,8 +57,15 @@ export async function GET() {
       }
     });
 
-    // Convert Map to Array
-    const taskGroups = Array.from(groupsMap.values());
+    pinnedGroup.tasks.sort(compareTaskOrder);
+
+    const taskGroups = Array.from(groupsMap.values())
+      .map(group => ({
+        ...group,
+        tasks: [...group.tasks].sort(compareTaskOrder),
+      }))
+      .sort((a, b) => compareTaskGroupDateDesc(a.date, b.date));
+
     if (pinnedGroup.tasks.length > 0) {
       taskGroups.unshift(pinnedGroup);
     }
