@@ -11,6 +11,7 @@
 - 剪切板历史
 - 统计看板
 - AI 日报 / 周报生成
+- MCP 服务端：可接入 Claude、Cursor 等 AI Agent 直接读写数据
 
 所有核心数据默认保存在本地 SQLite 中，不依赖远程数据库。
 
@@ -83,6 +84,59 @@
 - 右侧日历集成农历、节气、节假日信息
 - 左右侧栏固定，中间区域滚动
 
+### 10. MCP 接入（AI Agent）
+
+内置 MCP（Model Context Protocol）服务端，外部 AI Agent 可以直接查询和操作应用数据：
+
+- 传输协议：Streamable HTTP，端点 `/api/mcp`
+- 覆盖 8 个领域共 29 个工具：
+
+| 领域 | 工具 |
+|---|---|
+| 待办 | `list_tasks`、`get_task`、`create_task`、`create_tasks`、`update_task`、`set_task_completed`、`delete_task` |
+| 备忘录 | `list_memos`、`get_memo`、`create_memo`、`update_memo`、`delete_memo` |
+| 快捷指令 | `list_commands`、`run_command` |
+| 倒计时 | `list_countdowns`、`create_countdown`、`update_countdown`、`delete_countdown` |
+| 番茄钟 | `get_pomodoro_settings`、`update_pomodoro_settings`、`list_pomodoro_sessions` |
+| 剪切板 | `search_clipboard`、`delete_clipboard_item`、`clear_clipboard` |
+| 统计与报告 | `get_task_stats`、`list_reports`、`get_report`、`save_report` |
+| 应用设置 | `get_app_settings`（密钥永不返回，只返回是否已配置） |
+
+安全机制（无需额外配置，纯服务端行为）：
+
+- `Origin` / `Host` 校验：符合 MCP 规范要求，防止恶意网页通过 DNS 重绑定访问本机服务，仅放行 localhost 来源
+- 审计日志：所有工具调用（成功 / 失败）自动写入 `mcp_audit_logs` 表，记录工具名、参数摘要与耗时
+- 敏感数据保护：应用设置的 `API Key` 永不通过 MCP 返回；`clear_clipboard` 等批量删除工具要求显式确认参数
+
+### 连接方式
+
+支持 Streamable HTTP 的客户端（Claude Code、Cursor 等）直接填：
+
+```json
+{
+  "mcpServers": {
+    "jijian-todo": {
+      "url": "http://127.0.0.1:38749/api/mcp"
+    }
+  }
+}
+```
+
+仅支持 stdio 的客户端（例如部分版本的 Claude Desktop）用 `mcp-remote` 桥接：
+
+```json
+{
+  "mcpServers": {
+    "jijian-todo": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:38749/api/mcp"]
+    }
+  }
+}
+```
+
+开发模式下端口为 `3000`。设置页的「MCP 接入」面板会根据当前运行环境自动生成上述配置，可直接复制。
+
 ## 技术栈
 
 - `Next.js 15`
@@ -91,15 +145,18 @@
 - `Tailwind CSS 4`
 - `SQLite` + `sqlite3`
 - `Tauri 2`
+- `mcp-handler` + `@modelcontextprotocol/sdk`（MCP 服务端）
 
 ## 目录结构
 
 ```text
 .
-├── app/                    # 页面与 API 路由
-├── components/             # 业务组件
+├── app/                    # 页面与 API 路由（含 app/api/mcp MCP 端点）
+├── components/             # 业务组件（含 PageShell 统一页面外壳）
 ├── hooks/                  # 自定义 hooks
 ├── lib/                    # 数据库、领域逻辑、工具函数
+│   ├── services/           # 领域服务层：REST API 与 MCP 工具共用
+│   └── mcp/                # MCP 服务端组装、工具定义与审计日志
 ├── scripts/                # 构建辅助脚本
 ├── src-tauri/              # Tauri 桌面端代码
 ├── .github/workflows/      # GitHub Actions 工作流
@@ -257,6 +314,7 @@ git push origin v1.0.0
 - `pomodoro_sessions`
 - `clipboard_history`
 - `memos`
+- `mcp_audit_logs`（MCP 工具调用审计日志）
 
 数据库会在启动时自动初始化和补迁移。
 
@@ -309,7 +367,17 @@ npm run tauri:build
 - 已允许系统读取剪切板
 - 使用的是文本内容复制
 
-### 4. 开发中更新数据库结构后接口异常
+### 4. AI Agent 连不上 MCP
+
+优先检查：
+
+- 应用是否正在运行（MCP 服务寄生在应用进程内，应用没开则端点不通）
+- 端口是否正确：桌面端 `38749`，Web 开发模式 `3000`
+- 客户端配置的 URL 是否为 `http://127.0.0.1:<端口>/api/mcp`
+- 仅支持 stdio 的客户端是否配置了 `mcp-remote` 桥接
+- 客户端发起请求时是否带了非法的 `Origin` 头（非 localhost 来源会被拒绝）
+
+### 5. 开发中更新数据库结构后接口异常
 
 如果你在开发过程中刚修改了表结构，建议：
 
