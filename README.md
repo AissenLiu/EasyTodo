@@ -104,7 +104,7 @@
 ├── src-tauri/              # Tauri 桌面端代码
 ├── .github/workflows/      # GitHub Actions 工作流
 ├── 启动.bat                # Windows 便携包启动脚本
-└── database.sqlite         # 本地开发数据库
+└── database.sqlite         # 本地开发数据库（自动生成，已在 .gitignore 中排除）
 ```
 
 ## 本地开发
@@ -236,11 +236,14 @@ git push origin v1.0.0
 开发环境下：
 
 - 默认使用项目根目录的 `database.sqlite`
+- 文件不存在时会自动创建并建表，无需手动初始化
 
 桌面打包版：
 
 - Tauri 会注入 `DATABASE_PATH`
-- 实际数据库存放在当前用户的应用数据目录
+- 实际数据库存放在当前用户的应用数据目录（Windows 为 `AppData\Roaming\极简待办\`）
+
+> 数据库是运行时产物，包含用户数据与 API 密钥，**不要提交到版本库**（已在 `.gitignore` 中排除）。
 
 当前主要数据表包括：
 

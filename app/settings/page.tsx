@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { ChevronDown, ArrowLeft, Plus, Check, Save } from 'lucide-react';
-import Link from 'next/link';
+import { ChevronDown, Plus, Check, Save } from 'lucide-react';
+import PageShell from '@/components/PageShell';
 import { useCommands } from '@/hooks/useCommands';
 import CommandEditor from '@/components/CommandEditor';
 import BotEditor, { Bot } from '@/components/BotEditor';
@@ -38,6 +38,10 @@ export default function SettingsPage() {
   const [bots, setBots] = useState<Bot[]>([]);
   const [isAddingBot, setIsAddingBot] = useState(false);
   const [isLoadedBots, setIsLoadedBots] = useState(false);
+
+  // MCP state
+  const [mcpOrigin, setMcpOrigin] = useState('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Load settings from API
   useEffect(() => {
@@ -75,6 +79,42 @@ export default function SettingsPage() {
         setIsLoadedBots(true);
       });
   }, []);
+
+  // 真实监听地址取决于运行方式：网页端 3000，桌面端 38749
+  useEffect(() => {
+    setMcpOrigin(window.location.origin);
+  }, []);
+
+  const mcpUrl = mcpOrigin ? `${mcpOrigin}/api/mcp` : '';
+
+  const mcpHttpSnippet = `{
+  "mcpServers": {
+    "jijian-todo": {
+      "type": "http",
+      "url": "${mcpUrl}"
+    }
+  }
+}`;
+
+  const mcpStdioSnippet = `{
+  "mcpServers": {
+    "jijian-todo": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "${mcpUrl}"]
+    }
+  }
+}`;
+
+  const copyText = async (key: string, text: string) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const handleSaveModelSettings = async () => {
     setIsSavingModel(true);
@@ -124,19 +164,11 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 flex-col overflow-y-auto bg-white">
-      <div className="w-full max-w-3xl mx-auto px-12 py-16 flex flex-col min-h-full">
-        <div className="mb-12">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-gray-500 hover:text-gray-900 transition-colors mb-8 text-[13px] font-medium"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            返回首页
-          </Link>
-          <h1 className="text-4xl font-bold mb-4 tracking-tight">设置</h1>
-          <p className="text-gray-400 text-[15px]">配置您的工作区和 AI 偏好。</p>
-        </div>
+    <PageShell
+      title="设置"
+      description="配置您的工作区和 AI 偏好。"
+      width="narrow"
+    >
 
         <div className="space-y-16">
           {/* Model Settings Section */}
@@ -326,8 +358,74 @@ export default function SettingsPage() {
               )}
             </div>
           </div>
+
+          {/* MCP Settings Section */}
+          <div id="mcp-settings" className="space-y-8">
+            <div className="border-b border-gray-100 pb-4">
+              <h2 className="text-[13px] font-bold text-gray-500 tracking-widest">MCP 接入</h2>
+            </div>
+
+            <div className="space-y-10">
+              <p className="text-[13px] text-gray-500 leading-relaxed">
+                本应用已内置 MCP 服务，共 29 个工具，覆盖待办、备忘录、倒计时、番茄钟、统计报告、快捷指令与剪切板历史。把下面的配置粘进 Claude Code、Cursor、Cherry Studio 等客户端即可接入。
+              </p>
+
+              <div>
+                <label className="block text-[13px] font-medium text-gray-400 mb-3">服务地址</label>
+                <div className="flex items-start gap-3">
+                  <code className="flex-1 text-[13px] font-mono bg-gray-50 border border-gray-200 px-3 py-2.5 rounded text-gray-900 break-all">
+                    {mcpUrl || '读取中…'}
+                  </code>
+                  <button
+                    onClick={() => copyText('url', mcpUrl)}
+                    className="shrink-0 px-3 py-2.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                  >
+                    {copiedKey === 'url' ? '已复制' : '复制'}
+                  </button>
+                </div>
+                <p className="text-[11px] text-gray-400 mt-2">
+                  只监听本机回环地址，不对局域网或公网开放，并已校验 Host 与 Origin，防止网页借用本机服务。
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="block text-[13px] font-medium text-gray-400">Streamable HTTP 配置</label>
+                  <button
+                    onClick={() => copyText('http', mcpHttpSnippet)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                  >
+                    {copiedKey === 'http' ? '已复制' : '复制'}
+                  </button>
+                </div>
+                <pre className="text-[12px] font-mono bg-gray-50 border border-gray-200 px-3 py-3 rounded text-gray-700 overflow-x-auto whitespace-pre">{mcpHttpSnippet}</pre>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="block text-[13px] font-medium text-gray-400">stdio 客户端配置</label>
+                  <button
+                    onClick={() => copyText('stdio', mcpStdioSnippet)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                  >
+                    {copiedKey === 'stdio' ? '已复制' : '复制'}
+                  </button>
+                </div>
+                <pre className="text-[12px] font-mono bg-gray-50 border border-gray-200 px-3 py-3 rounded text-gray-700 overflow-x-auto whitespace-pre">{mcpStdioSnippet}</pre>
+                <p className="text-[11px] text-gray-400 mt-2">
+                  仅支持 stdio 的客户端（例如部分版本的 Claude Desktop）用这段，它会通过 mcp-remote 转发到上面的地址。
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-gray-400 mb-3">调用记录</label>
+                <p className="text-[13px] text-gray-500 leading-relaxed">
+                  每次工具调用都会写入本机数据库的 <code className="font-mono text-[12px] text-gray-700">mcp_audit_logs</code> 表，包含工具名、入参与耗时。当前未启用令牌鉴权，本机上的任何程序都能读写这些数据。
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+    </PageShell>
   );
 }

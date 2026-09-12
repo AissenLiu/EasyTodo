@@ -5,3 +5,21 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# 本地数据库：运行时产物，含用户数据与密钥，不应入库
+# dev 用项目根目录的 database.sqlite，生产用 AppData\Roaming\极简待办\（见 lib/db.ts、src-tauri/src/lib.rs）
+database.sqlite
+database.sqlite-journal
+database.sqlite-wal
+database.sqlite-shm
+
+# TypeScript 增量编译缓存（tsconfig.json 的 incremental: true 产出）
+*.tsbuildinfo
+
+# Rust 构建产物与 Tauri 生成代码
+src-tauri/target/
+src-tauri/gen/
+
+# 本地工作区记录（非项目源码）
+.workbuddy/
+.claude/

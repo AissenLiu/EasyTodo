@@ -33,6 +33,49 @@ export function getMemoPreview(content: string) {
   return compact.slice(0, 72);
 }
 
+function pad(value: number) {
+  return String(value).padStart(2, '0');
+}
+
+function isSameDay(a: Date, b: Date) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/**
+ * 列表与页脚使用的紧凑时间：今天只给时分，昨天加前缀，更早给月/日。
+ * 完整时间通过元素的 title 属性提供。
+ */
+export function formatMemoTime(input: string) {
+  const date = new Date(input);
+  if (Number.isNaN(date.getTime())) return input;
+
+  const now = new Date();
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+  if (isSameDay(date, now)) return clock;
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameDay(date, yesterday)) return `昨天 ${clock}`;
+
+  const monthDay = `${date.getMonth() + 1}/${date.getDate()}`;
+  if (date.getFullYear() === now.getFullYear()) return `${monthDay} ${clock}`;
+
+  return `${date.getFullYear()}/${monthDay} ${clock}`;
+}
+
+export function formatMemoFullTime(input: string) {
+  const date = new Date(input);
+  if (Number.isNaN(date.getTime())) return input;
+  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 export function sortMemosByUpdatedAt<T extends { updated_at: string }>(memos: T[]) {
   return [...memos].sort((a, b) => {
     if (a.updated_at === b.updated_at) return 0;

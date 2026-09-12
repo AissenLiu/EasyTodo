@@ -70,8 +70,20 @@ export default function Home() {
   // Tag modal state
   const [activeTagTask, setActiveTagTask] = useState<{ groupIdx: number, taskId: string, text: string, color: string } | null>(null);
 
+  // Task date change modal state
+  const [activeDateTask, setActiveDateTask] = useState<{
+    groupIdx: number;
+    taskId: string;
+    taskText: string;
+    dateValue: string;
+    isPinned: boolean;
+  } | null>(null);
+
   // Reminder state
   const [activeReminderTask, setActiveReminderTask] = useState<{ groupIdx: number, taskId: string } | null>(null);
+
+  // 改期后临时高亮的目标分组（任务可能被排到列表底部或被筛选挡住，高亮+滚动避免"看起来消失"）
+  const [highlightGroupDate, setHighlightGroupDate] = useState<string | null>(null);
   
   // Ref for the latest taskGroups to avoid stale closures in setTimeout/setInterval/events
   const taskGroupsRef = useRef(taskGroups);
@@ -91,8 +103,9 @@ export default function Home() {
       }
       setTaskGroups(Array.isArray(data) ? data : []);
     } catch (e) {
+      // 请求失败时保留上一次成功加载的数据：
+      // 否则服务/网络瞬时抖动（例如 dev server 重建导致 500）会让全部任务"消失"
       console.error(e);
-      setTaskGroups([]);
     }
   };
 
@@ -202,6 +215,19 @@ export default function Home() {
 
   const selectedTaskDateLabel = useMemo(() => formatTaskGroupDate(selectedTaskDate), [selectedTaskDate]);
 
+  // Quick date shortcuts used by the "更改日期" modal
+  const quickDateOptions = useMemo(() => {
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const offset = (days: number) =>
+      toDateInputValue(new Date(base.getFullYear(), base.getMonth(), base.getDate() + days));
+    return [
+      { label: '今天', value: offset(0) },
+      { label: '明天', value: offset(1) },
+      { label: '后天', value: offset(2) },
+      { label: '下周', value: offset(7) },
+    ];
+  }, [now]);
+
   const sortGroupsForDisplay = (groups: TaskGroup[]) => {
     const pinnedGroups = groups.filter(group => group.date === '置顶待办');
     const normalGroups = groups
@@ -209,6 +235,42 @@ export default function Home() {
       .sort((a, b) => compareTaskGroupDateDesc(a.date, b.date));
 
     return [...pinnedGroups, ...normalGroups];
+  };
+
+  // 让某个日期分组"可见"：解除可能挡住它的筛选、展开分组、滚动并高亮
+  const revealTaskGroup = (groupDate: string, task?: Task) => {
+    setFilterDate(prev => {
+      if (!prev) return prev;
+      const targetStr = `${prev.getFullYear()} 年 ${prev.getMonth() + 1} 月 ${prev.getDate()} 日`;
+      if (targetStr === groupDate || groupDate === '置顶待办') return prev;
+      return null;
+    });
+
+    setCompletionFilter(prev => {
+      if (prev === 'all' || !task) return prev;
+      const hidden = prev === 'completed' ? !task.completed : task.completed;
+      return hidden ? 'all' : prev;
+    });
+
+    setCollapsedGroups(prev => {
+      if (!prev.has(groupDate)) return prev;
+      const next = new Set(prev);
+      next.delete(groupDate);
+      return next;
+    });
+
+    setHighlightGroupDate(groupDate);
+    window.setTimeout(() => {
+      setHighlightGroupDate(cur => (cur === groupDate ? null : cur));
+    }, 2400);
+
+    // 等 DOM 更新后再滚动
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-group-date="${CSS.escape(groupDate)}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
   };
 
   const handleNewTaskDateChange = (value: string) => {
@@ -489,6 +551,86 @@ export default function Home() {
       }
     }
     setActiveTagTask(null);
+  };
+
+  const openDateModal = (groupIdx: number, taskId: string) => {
+    const group = taskGroups[groupIdx];
+    const task = group?.tasks.find(t => t.id === taskId);
+    if (!group || !task) return;
+
+    const baseDate =
+      parseTaskGroupDate(group.date, now) || new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    setActiveDateTask({
+      groupIdx,
+      taskId: task.id,
+      taskText: task.text,
+      dateValue: toDateInputValue(baseDate),
+      isPinned: group.date === '置顶待办' || !!task.is_pinned,
+    });
+  };
+
+  // 把单条待办移动到指定的日期分组
+  const handleSaveTaskDate = async (groupIdx: number, taskId: string, dateValue: string) => {
+    const parsed = parseTaskGroupDate(dateValue, now);
+    if (!parsed) return; // 日期无效时保留弹窗，不做任何修改
+
+    setActiveDateTask(null);
+
+    const nextDateLabel = formatTaskGroupDate(parsed);
+    const group = taskGroups[groupIdx];
+    const task = group?.tasks.find(t => t.id === taskId);
+    if (!group || !task) return;
+
+    const wasPinned = group.date === '置顶待办' || !!task.is_pinned;
+    // 日期没变、也不在置顶分组时只做定位，不改数据
+    if (!wasPinned && group.date === nextDateLabel) {
+      revealTaskGroup(nextDateLabel, task);
+      return;
+    }
+
+    // 追加到目标分组的末尾
+    const targetGroup = taskGroups.find(g => g.date === nextDateLabel);
+    const nextSortOrder =
+      targetGroup && targetGroup.tasks.length > 0
+        ? Math.max(...targetGroup.tasks.map(t => t.sort_order ?? 0)) + 1
+        : 0;
+
+    // 乐观更新：先把任务挪到新分组（目标日期没有任务时新建分组），
+    // 这样即使请求慢或失败，任务也不会"消失"
+    setTaskGroups(prev => {
+      const movedTask: Task = { ...task, sort_order: nextSortOrder, is_pinned: false };
+      const next: TaskGroup[] = prev
+        .map(g => ({ ...g, tasks: g.tasks.filter(t => t.id !== taskId) }))
+        .filter(g => g.tasks.length > 0);
+
+      const target = next.find(g => g.date === nextDateLabel);
+      if (target) {
+        target.tasks = [...target.tasks, movedTask];
+      } else {
+        next.push({ date: nextDateLabel, tasks: [movedTask] });
+      }
+      return sortGroupsForDisplay(next);
+    });
+
+    revealTaskGroup(nextDateLabel, { ...task, is_pinned: false });
+
+    try {
+      // 一次请求同时改日期、排序与取消置顶，避免分两次请求时出现"日期改了但仍留在置顶"的中间态
+      await fetch(`/api/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          wasPinned
+            ? { date: nextDateLabel, sort_order: nextSortOrder, is_pinned: false }
+            : { date: nextDateLabel, sort_order: nextSortOrder }
+        ),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+
+    await fetchTasks();
   };
 
   const handleSaveReminder = async (groupIdx: number, taskId: string, data: TaskReminderData) => {
@@ -872,8 +1014,12 @@ export default function Home() {
               return (
               <div 
                 key={group.date}
+                data-group-date={group.date}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleGroupDrop(e, group.date)}
+                className={`rounded-lg transition-colors duration-500 ${
+                  highlightGroupDate === group.date ? 'bg-amber-50 ring-1 ring-amber-200' : ''
+                }`}
               >
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
@@ -1071,6 +1217,17 @@ export default function Home() {
             更改标签
           </button>
 
+          <button
+            onClick={() => {
+              openDateModal(contextMenu.groupIdx, contextMenu.taskId);
+              setContextMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-4 py-2 text-[13px] text-gray-700 hover:bg-gray-50 transition-colors"
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            更改日期
+          </button>
+
           <div className="h-px bg-gray-100 my-1 mx-2"></div>
           
           <button
@@ -1149,6 +1306,66 @@ export default function Home() {
               >取消</button>
               <button 
                 onClick={() => handleSaveTag(activeTagTask.groupIdx, activeTagTask.taskId, activeTagTask.text, activeTagTask.color)} 
+                className="px-4 py-1.5 text-[12px] text-white bg-gray-900 hover:bg-gray-800 rounded"
+              >保存</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Task Date Change Modal */}
+      {activeDateTask && (
+        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-gray-200 shadow-xl w-full max-w-sm flex flex-col rounded overflow-hidden">
+            <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+              <h2 className="text-[14px] font-bold text-gray-900">更改日期</h2>
+              <button onClick={() => setActiveDateTask(null)} className="text-gray-400 hover:text-gray-900">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <div className="p-4 flex flex-col gap-4">
+              <div className="text-[13px] text-gray-500 truncate" title={activeDateTask.taskText}>
+                {activeDateTask.taskText}
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-gray-700 mb-1">选择新的日期</label>
+                <input
+                  type="date"
+                  value={activeDateTask.dateValue}
+                  onChange={(e) => setActiveDateTask({ ...activeDateTask, dateValue: e.target.value })}
+                  className="w-full text-[13px] bg-white border border-gray-200 px-3 py-2 rounded focus:outline-none focus:border-gray-400"
+                  aria-label="待办日期"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {quickDateOptions.map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    onClick={() => setActiveDateTask({ ...activeDateTask, dateValue: option.value })}
+                    className={`px-3 py-1 text-[12px] rounded border transition-colors ${
+                      activeDateTask.dateValue === option.value
+                        ? 'border-gray-900 bg-gray-900 text-white'
+                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {activeDateTask.isPinned && (
+                <div className="text-[11px] text-orange-500 leading-relaxed">
+                  该待办已在置顶待办中，更改日期后会自动取消置顶，并归入所选日期的分组。
+                </div>
+              )}
+            </div>
+            <div className="p-4 bg-gray-50 flex justify-end gap-2 border-t border-gray-100">
+              <button 
+                onClick={() => setActiveDateTask(null)} 
+                className="px-4 py-1.5 text-[12px] text-gray-600 hover:text-gray-900 bg-white border border-gray-200 rounded"
+              >取消</button>
+              <button 
+                onClick={() => handleSaveTaskDate(activeDateTask.groupIdx, activeDateTask.taskId, activeDateTask.dateValue)} 
                 className="px-4 py-1.5 text-[12px] text-white bg-gray-900 hover:bg-gray-800 rounded"
               >保存</button>
             </div>

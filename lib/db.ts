@@ -104,6 +104,17 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS mcp_audit_logs (
+      id TEXT PRIMARY KEY,
+      tool_name TEXT NOT NULL,
+      args_json TEXT,
+      ok BOOLEAN NOT NULL DEFAULT 1,
+      error TEXT,
+      duration_ms INTEGER,
+      client_origin TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   await currentDb.run(`
@@ -246,6 +257,7 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
     CREATE INDEX IF NOT EXISTS idx_clipboard_history_hash ON clipboard_history(content_hash);
     CREATE INDEX IF NOT EXISTS idx_memos_updated_at ON memos(updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_memos_pinned_updated ON memos(is_pinned DESC, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_mcp_audit_logs_created_at ON mcp_audit_logs(created_at DESC);
   `);
 }
 

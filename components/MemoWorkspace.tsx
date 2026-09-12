@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Plus, Search, Trash2 } from 'lucide-react';
-import { getMemoPreview, sortMemosByUpdatedAt, type MemoRecord } from '@/lib/memos';
-
-function formatDateTime(input: string) {
-  const date = new Date(input);
-  if (Number.isNaN(date.getTime())) return input;
-  return date.toLocaleString('zh-CN', { hour12: false });
-}
+import {
+  formatMemoFullTime,
+  formatMemoTime,
+  getMemoPreview,
+  sortMemosByUpdatedAt,
+  type MemoRecord,
+} from '@/lib/memos';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -237,42 +237,67 @@ export default function MemoWorkspace() {
       ? '有未保存修改'
       : '自动保存已开启';
 
-  return (
-    <div className="grid flex-1 min-h-0 grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <section className="min-h-0 rounded border border-gray-200 bg-white">
-        <div className="border-b border-gray-100 p-4">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[15px] font-bold text-gray-900">备忘录列表</h2>
-              <p className="text-[12px] text-gray-400">{memos.length} 条记录</p>
-            </div>
-            <button
-              onClick={() => void handleCreate()}
-              disabled={isCreating}
-              className="inline-flex items-center gap-1.5 rounded bg-gray-900 px-3 py-2 text-[12px] font-medium text-white hover:bg-gray-800 disabled:opacity-60"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建
-            </button>
-          </div>
+  const saveTone =
+    saveState === 'error'
+      ? 'text-red-500'
+      : saveState === 'saved'
+      ? 'text-emerald-600'
+      : saveState === 'saving' || isDirty
+      ? 'text-amber-500'
+      : 'text-gray-400';
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto lg:grid-cols-[300px_minmax(0,1fr)] lg:overflow-hidden">
+      <section className="flex min-h-[320px] flex-col overflow-hidden rounded border border-gray-200 bg-white lg:min-h-0">
+        <div className="flex items-center gap-2 border-b border-gray-100 px-3 py-2.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="搜索标题或内容..."
-              className="w-full rounded border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-4 text-[13px] text-gray-900 outline-none focus:border-gray-300 focus:bg-white"
+              className="h-8 w-full rounded border border-gray-200 bg-gray-50 pl-8 pr-3 text-[13px] text-gray-900 outline-none focus:border-gray-300 focus:bg-white"
             />
           </div>
+          <button
+            onClick={() => void handleCreate()}
+            disabled={isCreating}
+            title="新建备忘录"
+            aria-label="新建备忘录"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded bg-gray-900 text-white transition-colors hover:bg-gray-800 disabled:opacity-60"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="min-h-0 max-h-[calc(100vh-260px)] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50/60 px-3 py-1.5 text-[12px] text-gray-400">
+          <span>
+            {search.trim()
+              ? `匹配 ${filteredMemos.length} / ${memos.length} 条`
+              : `共 ${memos.length} 条`}
+          </span>
+          <span>按更新时间</span>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {isLoading ? (
-            <div className="p-6 text-center text-[13px] text-gray-400">加载中...</div>
+            <div className="p-6 text-center text-[12px] text-gray-400">加载中...</div>
           ) : filteredMemos.length === 0 ? (
-            <div className="p-6 text-center text-[13px] text-gray-400">
-              {search.trim() ? '没有匹配的备忘录' : '还没有备忘录，先新建一条吧。'}
+            <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+              <FileText className="h-6 w-6 text-gray-300" />
+              <p className="text-[12px] text-gray-400">
+                {search.trim() ? '没有匹配的备忘录' : '还没有备忘录'}
+              </p>
+              {!search.trim() && (
+                <button
+                  onClick={() => void handleCreate()}
+                  disabled={isCreating}
+                  className="inline-flex items-center gap-1.5 rounded border border-gray-200 px-2.5 py-1.5 text-[12px] font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900 disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  新建一条
+                </button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-gray-100">
@@ -282,19 +307,31 @@ export default function MemoWorkspace() {
                   <button
                     key={memo.id}
                     onClick={() => void handleSelect(memo.id)}
-                    className={`block w-full px-4 py-3 text-left transition-colors ${
+                    className={`relative flex w-full flex-col gap-0.5 px-3 py-2.5 text-left transition-colors ${
                       isActive ? 'bg-gray-50' : 'hover:bg-gray-50/60'
                     }`}
                   >
-                    <div className="mb-1 truncate text-[13px] font-semibold text-gray-900">
-                      {memo.title}
-                    </div>
-                    <div className="max-h-10 overflow-hidden text-[12px] leading-5 text-gray-500">
+                    {isActive && (
+                      <span className="absolute left-0 top-0 h-full w-[2px] bg-gray-900" />
+                    )}
+                    <span className="flex items-baseline gap-2">
+                      <span
+                        className={`min-w-0 flex-1 truncate text-[13px] ${
+                          isActive ? 'font-semibold text-gray-900' : 'font-medium text-gray-800'
+                        }`}
+                      >
+                        {memo.title}
+                      </span>
+                      <span
+                        className="shrink-0 text-[12px] tabular-nums text-gray-400"
+                        title={formatMemoFullTime(memo.updated_at)}
+                      >
+                        {formatMemoTime(memo.updated_at)}
+                      </span>
+                    </span>
+                    <span className="truncate text-[12px] text-gray-500">
                       {getMemoPreview(memo.content)}
-                    </div>
-                    <div className="mt-2 text-[11px] text-gray-400">
-                      {formatDateTime(memo.updated_at)}
-                    </div>
+                    </span>
                   </button>
                 );
               })}
@@ -303,60 +340,72 @@ export default function MemoWorkspace() {
         </div>
       </section>
 
-      <section className="min-h-0 rounded border border-gray-200 bg-white">
+      <section className="flex min-h-[320px] flex-col overflow-hidden rounded border border-gray-200 bg-white lg:min-h-0">
         {!selectedMemo ? (
-          <div className="flex h-full min-h-[520px] flex-col items-center justify-center px-8 text-center">
-            <FileText className="mb-4 h-10 w-10 text-gray-300" />
-            <h3 className="mb-2 text-[16px] font-bold text-gray-900">还没有打开的备忘录</h3>
-            <p className="max-w-md text-[13px] leading-6 text-gray-400">
-              新建一条备忘录，把临时想法、会议记录或工作要点统一放在这里。
-            </p>
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-8 py-12 text-center">
+            <FileText className="h-8 w-8 text-gray-300" />
+            <div>
+              <h3 className="text-[14px] font-semibold text-gray-900">还没有打开的备忘录</h3>
+              <p className="mt-1 text-[12px] leading-5 text-gray-400">
+                新建一条备忘录，把临时想法、会议记录或工作要点统一放在这里。
+              </p>
+            </div>
+            <button
+              onClick={() => void handleCreate()}
+              disabled={isCreating}
+              className="mt-1 inline-flex items-center gap-1.5 rounded bg-gray-900 px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-60"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新建备忘录
+            </button>
           </div>
         ) : (
-          <div className="flex h-full min-h-[520px] flex-col">
-            <div className="border-b border-gray-100 p-5">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <input
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    placeholder="输入标题..."
-                    className="w-full border-none bg-transparent p-0 text-[24px] font-black tracking-wide text-gray-900 outline-none placeholder:text-gray-300"
-                  />
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
-                    <span>创建于 {formatDateTime(selectedMemo.created_at)}</span>
-                    <span>上次更新 {formatDateTime(selectedMemo.updated_at)}</span>
-                    <span>{draftContent.trim().length} 字符</span>
-                    <span className={saveState === 'error' ? 'text-red-500' : saveState === 'saved' ? 'text-emerald-600' : saveState === 'saving' || isDirty ? 'text-amber-500' : ''}>
-                      {saveHint}
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => void handleDelete()}
-                  className="inline-flex items-center gap-1.5 rounded border border-gray-200 bg-white px-3.5 py-2 text-[12px] font-medium text-gray-600 hover:border-red-200 hover:text-red-600"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  删除
-                </button>
-              </div>
+          <>
+            <div className="flex items-center gap-3 border-b border-gray-100 px-5 py-3">
+              <input
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                placeholder="输入标题..."
+                className="min-w-0 flex-1 border-none bg-transparent p-0 text-[18px] font-bold tracking-wide text-gray-900 outline-none placeholder:text-gray-300"
+              />
+              <button
+                onClick={() => void handleDelete()}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-gray-200 bg-white px-2.5 text-[12px] font-medium text-gray-600 transition-colors hover:border-red-200 hover:text-red-600"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                删除
+              </button>
             </div>
 
-            <div className="flex-1 min-h-0 p-5">
+            <div className="min-h-0 flex-1 px-5 py-4">
               <textarea
                 value={draftContent}
                 onChange={(e) => setDraftContent(e.target.value)}
                 placeholder="写点什么..."
-                className="h-full min-h-[420px] w-full resize-none border-none bg-transparent p-0 text-[14px] leading-7 text-gray-800 outline-none placeholder:text-gray-300"
+                className="h-full w-full resize-none border-none bg-transparent p-0 text-[14px] leading-7 text-gray-800 outline-none placeholder:text-gray-300"
               />
             </div>
-          </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-gray-100 px-5 py-2 text-[12px] text-gray-400">
+              <div className="flex min-w-0 items-center gap-x-1.5">
+                <span className="truncate" title={`创建于 ${formatMemoFullTime(selectedMemo.created_at)}`}>
+                  创建 {formatMemoTime(selectedMemo.created_at)}
+                </span>
+                <span className="shrink-0 text-gray-300">·</span>
+                <span className="truncate" title={`上次更新 ${formatMemoFullTime(selectedMemo.updated_at)}`}>
+                  更新 {formatMemoTime(selectedMemo.updated_at)}
+                </span>
+                <span className="shrink-0 text-gray-300">·</span>
+                <span className="shrink-0">{draftContent.trim().length} 字符</span>
+              </div>
+              <span className={`shrink-0 ${saveTone}`}>{saveHint}</span>
+            </div>
+          </>
         )}
       </section>
 
       {error && (
-        <div className="lg:col-span-2 rounded border border-red-100 bg-red-50 px-4 py-3 text-[12px] text-red-500">
+        <div className="rounded border border-red-100 bg-red-50 px-4 py-3 text-[12px] text-red-500 lg:col-span-2">
           {error}
         </div>
       )}

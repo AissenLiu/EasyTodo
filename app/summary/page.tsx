@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { FileText, Calendar as CalendarIcon, Sparkles, Copy, Check, Settings, Save, X, Edit2, Eye, Trash2, ChevronLeft } from 'lucide-react';
+import PageShell from '@/components/PageShell';
 
 type Task = {
   id: string;
@@ -401,27 +402,22 @@ export default function SummaryPage() {
   };
 
   return (
-    <div className="flex-1 flex w-full h-full bg-white relative">
-      <div className="flex-1 flex flex-col h-full overflow-y-auto">
-        <div className="w-full max-w-6xl mx-auto px-8 pt-8 pb-8 flex flex-col min-h-full">
-          
-          {/* Header */}
-          <div className="flex items-end justify-between mb-6">
-            <div>
-              <h1 className="text-2xl font-black tracking-wider text-gray-900 uppercase mb-2">工作总结</h1>
-              <p className="text-[13px] text-gray-400">基于您的每日和每周任务完成情况，利用大模型自动为您生成工作报告。</p>
-            </div>
-            <button 
-              onClick={() => {
-                setTempPrompts(prompts);
-                setIsPromptModalOpen(true);
-              }} 
-              className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-gray-600 bg-gray-50 border border-gray-200 hover:bg-white hover:text-gray-900 transition-colors shadow-sm"
-            >
-              <Settings className="w-4 h-4" />
-              提示词设置
-            </button>
-          </div>
+    <PageShell
+      title="工作总结"
+      description="基于您的每日和每周任务完成情况，利用大模型自动为您生成工作报告。"
+      actions={
+        <button
+          onClick={() => {
+            setTempPrompts(prompts);
+            setIsPromptModalOpen(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2 text-[13px] font-medium text-gray-600 bg-gray-50 border border-gray-200 hover:bg-white hover:text-gray-900 transition-colors"
+        >
+          <Settings className="w-4 h-4" />
+          提示词设置
+        </button>
+      }
+    >
 
           {/* Controls Row */}
           <div className="flex items-center justify-between mb-6">
@@ -683,8 +679,6 @@ export default function SummaryPage() {
               </div>
             )}
           </div>
-        </div>
-      </div>
 
       {/* Prompt Settings Modal */}
       {isPromptModalOpen && (
@@ -744,6 +738,6 @@ export default function SummaryPage() {
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

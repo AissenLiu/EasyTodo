@@ -15,6 +15,7 @@
   "dependencies": {
     "@google/genai": "^1.17.0",
     "@hookform/resolvers": "^5.2.1",
+    "@modelcontextprotocol/server": "^2.0.0",
     "@tauri-apps/api": "^2.10.1",
     "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
     "autoprefixer": "^10.4.21",
@@ -22,6 +23,7 @@
     "clsx": "^2.1.1",
     "lucide-react": "^0.553.0",
     "lunar-typescript": "^1.8.6",
+    "mcp-handler": "^2.1.1",
     "motion": "^12.23.24",
     "next": "^15.4.9",
     "postcss": "^8.5.6",

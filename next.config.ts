@@ -20,6 +20,12 @@ const nextConfig: NextConfig = {
     ],
   },
   output: 'standalone',
+  // MCP 服务端依赖在运行时按需加载，交给 Node 解析而不是打进 bundle
+  serverExternalPackages: [
+    'mcp-handler',
+    '@modelcontextprotocol/server',
+    '@modelcontextprotocol/core',
+  ],
   transpilePackages: ['motion'],
   webpack: (config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.

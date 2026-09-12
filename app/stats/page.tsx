@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { BarChart3, LineChart as LineChartIcon, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
+import PageShell from '@/components/PageShell';
 
 type Task = {
   id: string;
@@ -193,23 +194,18 @@ export default function StatsPage() {
 
 
   return (
-    <div className="flex-1 flex w-full h-full bg-white relative">
-      <div className="flex-1 flex flex-col h-full overflow-y-auto">
-        <div className="w-full max-w-5xl mx-auto px-12 pt-12 pb-12 flex flex-col min-h-full">
-
-          {/* Header */}
-          <div className="flex items-end justify-between mb-12">
-            <div>
-              <h1 className="text-2xl font-black tracking-wider text-gray-900 uppercase mb-2">统计看板</h1>
-              <p className="text-[13px] text-gray-400">查看您的任务完成趋势与效率分析</p>
-            </div>
-            <div className="text-right">
-              <div className="text-[32px] font-black leading-none">{totalTasks}</div>
-              <div className="text-[11px] text-gray-400 tracking-widest uppercase mt-1">
-                {taskStatus === 'all' ? '总计任务' : taskStatus === 'completed' ? '已完成任务' : '未完成任务'}
-              </div>
-            </div>
+    <PageShell
+      title="统计看板"
+      description="查看您的任务完成趋势与效率分析"
+      actions={
+        <div className="text-right">
+          <div className="text-[32px] font-black leading-none">{totalTasks}</div>
+          <div className="text-[11px] text-gray-400 tracking-widest uppercase mt-1">
+            {taskStatus === 'all' ? '总计任务' : taskStatus === 'completed' ? '已完成任务' : '未完成任务'}
           </div>
+        </div>
+      }
+    >
 
           {/* Controls */}
           <div className="flex items-center justify-between mb-8 border-b border-gray-200">
@@ -292,9 +288,6 @@ export default function StatsPage() {
               </div>
             )}
           </div>
-
-        </div>
-      </div>
-    </div>
+    </PageShell>
   );
 }

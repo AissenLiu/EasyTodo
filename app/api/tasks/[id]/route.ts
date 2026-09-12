@@ -22,10 +22,18 @@ export async function PUT(
         [updates.completed ? 1 : 0, id]
       );
     } else if (updates.date !== undefined && updates.sort_order !== undefined) {
-       await db.run(
-        'UPDATE tasks SET date = ?, sort_order = ? WHERE id = ?',
-        [updates.date, updates.sort_order, id]
-      );
+      if (updates.is_pinned !== undefined) {
+        // 改期 + 取消置顶在同一次更新里完成，避免出现"日期已改但仍留在置顶"的中间态
+        await db.run(
+          'UPDATE tasks SET date = ?, sort_order = ?, is_pinned = ? WHERE id = ?',
+          [updates.date, updates.sort_order, updates.is_pinned ? 1 : 0, id]
+        );
+      } else {
+        await db.run(
+          'UPDATE tasks SET date = ?, sort_order = ? WHERE id = ?',
+          [updates.date, updates.sort_order, id]
+        );
+      }
     } else if (updates.is_pinned !== undefined) {
       await db.run(
         'UPDATE tasks SET is_pinned = ? WHERE id = ?',

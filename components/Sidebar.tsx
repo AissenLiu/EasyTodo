@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  ArrowLeft,
   LayoutList,
   PieChart,
   BookOpen,
@@ -15,9 +16,11 @@ import {
   Bot,
   Terminal,
   Brain,
+  Server,
   PanelLeftClose,
   PanelLeftOpen
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 
 export default function Sidebar() {
@@ -35,13 +38,55 @@ export default function Sidebar() {
     { href: '/summary', label: '工作总结', icon: BookOpen },
   ];
 
+  // 设置页的侧边栏切换为分区锚点，需要显式给出返回入口，否则会困在设置里
+  const backLink = { href: '/', label: '返回我的任务', icon: ArrowLeft };
+
   const settingsLinks = [
     { href: '/settings#model-settings', label: '大模型设置', icon: Brain },
     { href: '/settings#bot-settings', label: '机器人设置', icon: Bot },
     { href: '/settings#command-settings', label: '命令设置', icon: Terminal },
+    { href: '/settings#mcp-settings', label: 'MCP 接入', icon: Server },
   ];
 
-  const links = isSettings ? settingsLinks : mainLinks;
+  // 设置页的分区锚点不在 usePathname 里，需要自己监听 hash
+  const [hash, setHash] = useState('');
+  useEffect(() => {
+    const sync = () => setHash(window.location.hash);
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, [pathname]);
+
+  const renderLink = (link: { href: string; label: string; icon: LucideIcon }, isSection: boolean) => {
+    const Icon = link.icon;
+    const anchor = link.href.includes('#') ? `#${link.href.split('#')[1]}` : '';
+    // 分区锚点：有 hash 时按 hash 高亮，否则默认高亮第一个分区
+    const isActive = isSection
+      ? anchor
+        ? hash
+          ? hash === anchor
+          : link.href === settingsLinks[0].href
+        : false
+      : pathname === link.href;
+
+    return (
+      <Link
+        key={link.href}
+        href={link.href}
+        title={isCollapsed ? link.label : undefined}
+        className={`flex items-center ${isCollapsed ? 'justify-center mx-3 px-0' : 'mx-4 px-4'} py-3 transition-colors ${isActive
+          ? 'bg-gray-50/80 text-gray-900 font-bold'
+          : 'text-gray-400 hover:bg-gray-50/50 hover:text-gray-900 font-medium'
+          }`}
+      >
+        <Icon
+          className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-gray-900' : ''}`}
+          strokeWidth={isActive ? 2.5 : 2}
+        />
+        {!isCollapsed && <span className="text-[14px] ml-4 whitespace-nowrap">{link.label}</span>}
+      </Link>
+    );
+  };
 
   return (
     <aside className={`${isCollapsed ? 'w-20' : 'w-64'} transition-all duration-300 border-r border-gray-100 flex flex-col h-screen bg-white sticky top-0`}>
@@ -56,33 +101,22 @@ export default function Sidebar() {
         )}
       </div>
 
-      <nav className="flex-1 py-2 space-y-1.5 overflow-hidden">
-        {links.map((link) => {
-          const Icon = link.icon;
-
-          // Simplified active logic
-          const isActive = isSettings
-            ? link.href === '/settings#model-settings' // Default to first link active in settings
-            : pathname === link.href;
-
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              title={isCollapsed ? link.label : undefined}
-              className={`flex items-center ${isCollapsed ? 'justify-center mx-3 px-0' : 'mx-4 px-4'} py-3 transition-colors ${isActive
-                ? 'bg-gray-50/80 text-gray-900 font-bold'
-                : 'text-gray-400 hover:bg-gray-50/50 hover:text-gray-900 font-medium'
-                }`}
-            >
-              <Icon
-                className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-gray-900' : ''}`}
-                strokeWidth={isActive ? 2.5 : 2}
-              />
-              {!isCollapsed && <span className="text-[14px] ml-4 whitespace-nowrap">{link.label}</span>}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 py-2 space-y-1.5 overflow-y-auto">
+        {isSettings ? (
+          <>
+            {renderLink(backLink, false)}
+            <div className="mt-3 space-y-1.5 border-t border-gray-100 pt-3">
+              {!isCollapsed ? (
+                <div className="px-8 pb-1 text-[11px] font-medium tracking-widest text-gray-300">
+                  设置分区
+                </div>
+              ) : null}
+              {settingsLinks.map((link) => renderLink(link, true))}
+            </div>
+          </>
+        ) : (
+          mainLinks.map((link) => renderLink(link, false))
+        )}
       </nav>
 
       <div className="p-4 pt-2 shrink-0 space-y-2">
