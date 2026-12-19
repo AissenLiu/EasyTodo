@@ -227,17 +227,31 @@ Windows 分发包为便携 zip，包含：
 
 使用前需确认目标机器已安装 `Node.js 20.17+`，解压后双击 `启动.bat` 即可运行。
 
+### macOS 分发说明
+
+macOS 分发包为 `.dmg` 镜像（包含自包含的 `极简待办.app`，已将 Next.js standalone 服务端内嵌于 `Contents/Resources/server/`）：
+
+- **Apple Silicon（M1/M2/M3/M4）**：`极简待办-macos-arm64.dmg`
+- **Intel Mac**：`极简待办-macos-x64.dmg`
+
+使用前需确认本机已安装 `Node.js 20.17+`，拖入「应用程序」即可运行（未签名包首次打开如遇系统拦截，可执行 `xattr -cr /Applications/极简待办.app`）。
+
 ### GitHub Actions 手动发布
 
-工作流位于 `.github/workflows/build-windows.yml`，采用手动触发：
+仓库提供两套手动触发工作流：
+
+- Windows：`.github/workflows/build-windows.yml`（**构建 Windows 桌面客户端**）
+- macOS：`.github/workflows/build-macos.yml`（**构建 macOS 桌面客户端**，支持选择 `all` / `arm64` / `x64`）
+
+发布步骤：
 
 1. 本地打 Tag 并推送：
    ```bash
    git tag v1.0.0
    git push origin v1.0.0
    ```
-2. 在 GitHub Actions 中选择 **构建 Windows 桌面客户端** → 点击 **Run workflow** → 填入对应 Tag（如 `v1.0.0`）
-3. 完成后将自动打包 `极简待办-windows.zip`、上传 Artifact 并创建对应 Release
+2. 在 GitHub Actions 中选择对应平台的工作流 → 点击 **Run workflow** → 填入对应 Tag（如 `v1.0.0`）
+3. 完成后将自动上传 Artifact 并附带 `.zip` / `.dmg` 到对应 Tag 的 Release
 
 ---
 

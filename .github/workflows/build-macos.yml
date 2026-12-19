@@ -1,0 +1,176 @@
+name: 构建 macOS 桌面客户端
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要构建并发布的 Git Tag，例如 v1.0.0'
+        required: true
+        type: string
+      arch:
+        description: '构建目标架构'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - arm64
+          - x64
+
+# 创建 Release 需要 contents 写权限，上传 artifact 需要 actions 写权限
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  # ── 0. 校验参数并生成构建矩阵 ─────────────────────────────────────────
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: 校验 Tag 并生成目标架构矩阵
+        id: set-matrix
+        shell: bash
+        run: |
+          if [ -z "${{ inputs.tag }}" ]; then
+            echo "tag 不能为空"
+            exit 1
+          fi
+
+          case "${{ inputs.arch }}" in
+            arm64)
+              MATRIX='{"include":[{"arch":"arm64","runner":"macos-15","target":"aarch64-apple-darwin","dmg_name":"极简待办-macos-arm64.dmg"}]}'
+              ;;
+            x64)
+              MATRIX='{"include":[{"arch":"x64","runner":"macos-15-intel","target":"x86_64-apple-darwin","dmg_name":"极简待办-macos-x64.dmg"}]}'
+              ;;
+            *)
+              MATRIX='{"include":[{"arch":"arm64","runner":"macos-15","target":"aarch64-apple-darwin","dmg_name":"极简待办-macos-arm64.dmg"},{"arch":"x64","runner":"macos-15-intel","target":"x86_64-apple-darwin","dmg_name":"极简待办-macos-x64.dmg"}]}'
+              ;;
+          esac
+
+          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+
+  # ── 1. 构建 macOS .app 并打包 .dmg ───────────────────────────────────
+  build-macos:
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: 安装 Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: 安装 Rust 稳定版
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: 缓存 Cargo
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: macos-${{ matrix.arch }}
+
+      - name: 安装 npm 依赖
+        run: npm ci
+
+      - name: 构建 Next.js standalone 资源
+        run: npm run build:desktop-web
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: 构建 Tauri macOS .app 包
+        run: npx tauri build --bundles app --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":""}}'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ""
+
+      - name: 嵌入内置服务端并打包 DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
+          APP_PATH="$(find "$BUNDLE_DIR" -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "未找到构建生成的 .app 目录：$BUNDLE_DIR"
+            exit 1
+          fi
+
+          # 将 Next.js standalone 放入 .app/Contents/Resources/server
+          RESOURCES_DIR="$APP_PATH/Contents/Resources"
+          mkdir -p "$RESOURCES_DIR"
+          rm -rf "$RESOURCES_DIR/server"
+          cp -R .next/standalone "$RESOURCES_DIR/server"
+
+          # 修改 .app 内容后重新执行 ad-hoc 签名，避免 Apple Silicon 校验失败
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict "$APP_PATH"
+
+          # 生成带 Applications 快捷方式的 DMG 安装镜像
+          STAGING_DIR="dmg-staging-${{ matrix.arch }}"
+          rm -rf "$STAGING_DIR" "${{ matrix.dmg_name }}"
+          mkdir -p "$STAGING_DIR"
+          cp -R "$APP_PATH" "$STAGING_DIR/"
+          ln -s /Applications "$STAGING_DIR/Applications"
+
+          hdiutil create \
+            -volname "极简待办" \
+            -srcfolder "$STAGING_DIR" \
+            -ov \
+            -format UDZO \
+            "${{ matrix.dmg_name }}"
+
+          ls -lh "${{ matrix.dmg_name }}"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: 极简待办-macos-${{ matrix.arch }}-${{ inputs.tag }}
+          path: ${{ matrix.dmg_name }}
+          retention-days: 30
+
+  # ── 2. 发布到对应 Tag 的 GitHub Release ──────────────────────────────
+  release:
+    needs: build-macos
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载 macOS 构建产物
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 极简待办-macos-*
+          merge-multiple: true
+          path: dist
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ inputs.tag }}
+          files: dist/*.dmg
+          name: "极简待办 ${{ inputs.tag }}"
+          body: |
+            ## macOS 安装说明
+            - **Apple Silicon（M1/M2/M3/M4）**：下载 `极简待办-macos-arm64.dmg`
+            - **Intel Mac**：下载 `极简待办-macos-x64.dmg`
+
+            ### 使用步骤
+            1. 确认本机已安装 `Node.js 20.17` 或更高版本
+            2. 双击 `.dmg` 并将 `极简待办.app` 拖入 `Applications` 文件夹
+            3. 首次打开若提示「已损坏」或「无法验证开发者」（未经过 Apple 公证），可在终端执行一次：
+               ```bash
+               xattr -cr /Applications/极简待办.app
+               ```
+               然后重新打开即可

@@ -34,19 +34,55 @@ function extractJsonText(raw: string): string {
   return trimmed;
 }
 
+function extractMessageText(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && 'text' in part && typeof part.text === 'string') {
+          return part.text;
+        }
+        return '';
+      })
+      .join('\n');
+  }
+  return '';
+}
+
 export async function callLlmJson<T>({
   systemPrompt,
   userPrompt,
+  images,
   temperature = 0.3,
+  timeoutMs,
 }: {
   systemPrompt: string;
   userPrompt: string;
+  images?: string[];
   temperature?: number;
+  timeoutMs?: number;
 }): Promise<T> {
   const { apiBase, apiKey, model } = await loadLlmSettings();
+  const validImages = Array.isArray(images)
+    ? images.filter((url) => typeof url === 'string' && url.startsWith('data:image/'))
+    : [];
+  const hasImages = validImages.length > 0;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 40000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs ?? (hasImages ? 60000 : 40000));
+
+  const userContent = hasImages
+    ? [
+        { type: 'text', text: userPrompt },
+        ...validImages.map((url) => ({
+          type: 'image_url',
+          image_url: { url },
+        })),
+      ]
+    : userPrompt;
 
   try {
     const response = await fetch(`${apiBase}/chat/completions`, {
@@ -60,7 +96,7 @@ export async function callLlmJson<T>({
         temperature,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
+          { role: 'user', content: userContent },
         ],
       }),
       signal: controller.signal,
@@ -68,12 +104,17 @@ export async function callLlmJson<T>({
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
+      if (hasImages && (response.status === 400 || response.status === 422)) {
+        throw new Error(
+          `大模型接口错误 (${response.status})：当前模型「${model}」可能不支持图片识别，请在设置页切换为支持视觉的多模态模型。${errText ? ` 详情：${errText.slice(0, 120)}` : ''}`
+        );
+      }
       throw new Error(`大模型接口错误 (${response.status}): ${errText.slice(0, 160)}`);
     }
 
     const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) {
+    const content = extractMessageText(data?.choices?.[0]?.message?.content);
+    if (!content.trim()) {
       throw new Error('大模型返回内容为空');
     }
 
