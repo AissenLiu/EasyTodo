@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
-import { normalizeMemoTitle } from '@/lib/memos';
+import { normalizeMemoCategory, normalizeMemoTitle } from '@/lib/memos';
 
 export async function PUT(
   req: NextRequest,
@@ -12,7 +12,7 @@ export async function PUT(
     const db = await getDb();
 
     const existing = await db.get(
-      'SELECT id, title, content, created_at, updated_at FROM memos WHERE id = ?',
+      'SELECT id, title, content, category, is_pinned, created_at, updated_at FROM memos WHERE id = ?',
       [id]
     );
 
@@ -25,19 +25,25 @@ export async function PUT(
       body.title !== undefined ? body.title : existing.title,
       content
     );
+    const category =
+      body.category !== undefined ? normalizeMemoCategory(body.category) : existing.category || null;
+    const isPinned =
+      body.is_pinned !== undefined ? Boolean(body.is_pinned) : Boolean(existing.is_pinned);
     const updatedAt = new Date().toISOString();
 
     await db.run(
       `UPDATE memos
-       SET title = ?, content = ?, updated_at = ?
+       SET title = ?, content = ?, category = ?, is_pinned = ?, updated_at = ?
        WHERE id = ?`,
-      [title, content, updatedAt, id]
+      [title, content, category, isPinned ? 1 : 0, updatedAt, id]
     );
 
     return NextResponse.json({
       id,
       title,
       content,
+      category,
+      is_pinned: isPinned,
       created_at: existing.created_at,
       updated_at: updatedAt,
     });

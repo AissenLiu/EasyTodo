@@ -17,8 +17,11 @@ export default function ThemeToggle({ collapsed = false }: { collapsed?: boolean
   const [theme, setTheme] = useState<Theme>('light');
 
   useEffect(() => {
-    const currentTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-    setTheme(currentTheme);
+    const raf = window.requestAnimationFrame(() => {
+      const currentTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      setTheme(currentTheme);
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, []);
 
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -34,19 +37,23 @@ export default function ThemeToggle({ collapsed = false }: { collapsed?: boolean
   return (
     <button
       onClick={handleToggle}
-      title={collapsed ? `切换为${nextTheme === 'dark' ? '深色' : '浅色'}模式` : undefined}
-      className={`w-full flex items-center ${collapsed ? 'justify-center mx-0 px-0' : 'mx-0 px-4'} py-3 transition-colors text-gray-400 hover:bg-gray-50/50 hover:text-gray-900 font-medium`}
+      title={`切换为${nextTheme === 'dark' ? '深色' : '浅色'}模式`}
+      className={`w-full flex items-center ${
+        collapsed ? 'justify-center px-0' : 'justify-between px-2.5'
+      } py-[7px] rounded-[9px] text-[13px] font-medium text-gray-500 hover:bg-[var(--surface-sidebar-hover)] hover:text-gray-900 transition-all`}
       aria-label={`切换为${nextTheme === 'dark' ? '深色' : '浅色'}模式`}
     >
-      {theme === 'dark' ? (
-        <Sun className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
-      ) : (
-        <Moon className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
-      )}
+      <span className="flex items-center gap-2.5 min-w-0">
+        {theme === 'dark' ? (
+          <Sun className="w-[16px] h-[16px] shrink-0" strokeWidth={1.9} />
+        ) : (
+          <Moon className="w-[16px] h-[16px] shrink-0" strokeWidth={1.9} />
+        )}
+        {!collapsed && <span className="truncate">外观</span>}
+      </span>
       {!collapsed && (
-        <span className="ml-4 flex flex-col items-start whitespace-nowrap">
-          <span className="text-[14px] leading-none">主题</span>
-          <span className="mt-1 text-[11px] text-gray-400">{theme === 'dark' ? '深色模式' : '浅色模式'}</span>
+        <span className="text-[11px] text-gray-400 shrink-0">
+          {theme === 'dark' ? '深色' : '浅色'}
         </span>
       )}
     </button>

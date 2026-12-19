@@ -7,7 +7,9 @@
   ],
   "permissions": [
     "core:default",
+    "core:window:allow-start-dragging",
     "clipboard-manager:allow-read-text",
-    "clipboard-manager:allow-write-text"
+    "clipboard-manager:allow-write-text",
+    "notification:default"
   ]
 }

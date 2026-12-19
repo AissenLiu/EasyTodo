@@ -5,6 +5,7 @@ import {
   formatTaskGroupDate,
   parseTaskGroupDate,
 } from '@/lib/taskDates';
+import { parseSubtasks, serializeSubtasks, type SubtaskItem } from '@/lib/taskTypes';
 
 export type TaskRecord = {
   id: string;
@@ -13,6 +14,8 @@ export type TaskRecord = {
   date: string;
   sort_order: number;
   created_at: string;
+  completed_at: string | null;
+  subtasks: SubtaskItem[];
   is_pinned: boolean;
   tag_text: string | null;
   tag_color: string | null;
@@ -28,6 +31,8 @@ function mapTaskRow(row: TaskRow): TaskRecord {
     date: String(row.date ?? ''),
     sort_order: Number(row.sort_order ?? 0),
     created_at: String(row.created_at ?? ''),
+    completed_at: (row.completed_at as string | null) ?? null,
+    subtasks: parseSubtasks(row.subtasks),
     is_pinned: Boolean(row.is_pinned),
     tag_text: (row.tag_text as string | null) ?? null,
     tag_color: (row.tag_color as string | null) ?? null,
@@ -40,10 +45,6 @@ function compareTaskOrder(a: TaskRecord, b: TaskRecord) {
   return a.created_at < b.created_at ? 1 : -1;
 }
 
-/**
- * 待办的分组日期在库里存的是 `2026 年 9 月 12 日` 这种中文标签，
- * 这里统一把 `今天` / `2026-09-12` / 中文日期都归一成该格式。
- */
 export function normalizeTaskDate(input: unknown, baseDate: Date = new Date()): string {
   if (typeof input !== 'string' || !input.trim()) {
     return formatTaskGroupDate(baseDate);
@@ -112,10 +113,13 @@ export async function listTasks(query: TaskQuery = {}): Promise<TaskRecord[]> {
 
   if (query.keyword) {
     const keyword = query.keyword.toLowerCase();
-    tasks = tasks.filter((task) => task.text.toLowerCase().includes(keyword));
+    tasks = tasks.filter(
+      (task) =>
+        task.text.toLowerCase().includes(keyword) ||
+        (task.tag_text ?? '').toLowerCase().includes(keyword)
+    );
   }
 
-  // 与首页一致的顺序：置顶优先，其余按分组日期倒序、组内 sort_order 升序
   const ordered: TaskRecord[] = [];
   const pinned = tasks.filter((task) => task.is_pinned).sort(compareTaskOrder);
   ordered.push(...pinned);
@@ -150,6 +154,8 @@ export type TaskInput = {
   text: string;
   date?: string;
   completed?: boolean;
+  completed_at?: string | null;
+  subtasks?: SubtaskItem[];
   is_pinned?: boolean;
   tag_text?: string | null;
   tag_color?: string | null;
@@ -160,8 +166,9 @@ export async function createTask(input: TaskInput): Promise<TaskRecord> {
   const id = randomUUID();
   const date = normalizeTaskDate(input.date);
   const created_at = new Date().toISOString();
+  const completed = Boolean(input.completed);
+  const completed_at = completed ? input.completed_at || created_at : null;
 
-  // 新任务排在所属日期组的末尾
   const sibling = (await db.get(
     'SELECT MAX(sort_order) AS max_order FROM tasks WHERE date = ?',
     [date]
@@ -170,15 +177,17 @@ export async function createTask(input: TaskInput): Promise<TaskRecord> {
 
   await db.run(
     `INSERT INTO tasks
-      (id, text, completed, date, sort_order, created_at, is_reminded, is_pinned, tag_text, tag_color)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      (id, text, completed, date, sort_order, created_at, completed_at, subtasks, is_reminded, is_pinned, tag_text, tag_color)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
     [
       id,
       input.text,
-      input.completed ? 1 : 0,
+      completed ? 1 : 0,
       date,
       sort_order,
       created_at,
+      completed_at,
+      serializeSubtasks(input.subtasks),
       input.is_pinned ? 1 : 0,
       input.tag_text ?? null,
       input.tag_color ?? null,
@@ -201,8 +210,10 @@ export async function createTasks(inputs: TaskInput[]): Promise<TaskRecord[]> {
 export type TaskPatch = {
   text?: string;
   completed?: boolean;
+  completed_at?: string | null;
   date?: string;
   sort_order?: number;
+  subtasks?: SubtaskItem[];
   is_pinned?: boolean;
   tag_text?: string | null;
   tag_color?: string | null;
@@ -211,9 +222,17 @@ export type TaskPatch = {
 function buildTaskUpdate(patch: TaskPatch) {
   const values: Record<string, unknown> = {};
   if (patch.text !== undefined) values.text = patch.text;
-  if (patch.completed !== undefined) values.completed = patch.completed ? 1 : 0;
+  if (patch.completed !== undefined) {
+    values.completed = patch.completed ? 1 : 0;
+    values.completed_at = patch.completed
+      ? patch.completed_at || new Date().toISOString()
+      : null;
+  } else if (patch.completed_at !== undefined) {
+    values.completed_at = patch.completed_at;
+  }
   if (patch.date !== undefined) values.date = normalizeTaskDate(patch.date);
   if (patch.sort_order !== undefined) values.sort_order = patch.sort_order;
+  if (patch.subtasks !== undefined) values.subtasks = serializeSubtasks(patch.subtasks);
   if (patch.is_pinned !== undefined) values.is_pinned = patch.is_pinned ? 1 : 0;
   if (patch.tag_text !== undefined) values.tag_text = patch.tag_text;
   if (patch.tag_color !== undefined) values.tag_color = patch.tag_color;

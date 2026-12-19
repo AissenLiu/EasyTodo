@@ -1,6 +1,10 @@
+'use client';
+
 import { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
 import { Bot as BotType } from './BotEditor';
+import AppleCheckbox from '@/components/AppleCheckbox';
+import { toLocalInputDateTime } from '@/lib/countdowns';
 
 export type ReminderType = 'popup' | 'robot' | 'none';
 
@@ -20,65 +24,63 @@ interface ReminderModalProps {
   initialData?: TaskReminderData;
 }
 
+function getOffsetLocalDateTime(minutes: number) {
+  const target = new Date(Date.now() + minutes * 60 * 1000);
+  return toLocalInputDateTime(target.toISOString());
+}
+
 export default function ReminderModal({ isOpen, onClose, onSave, initialData }: ReminderModalProps) {
   const [reminderType, setReminderType] = useState<ReminderType>(initialData?.reminder_type || 'none');
   const [reminderTime, setReminderTime] = useState(
-    initialData?.reminder_time 
-      ? new Date(initialData.reminder_time).toISOString().slice(0, 16) 
-      : ''
+    toLocalInputDateTime(initialData?.reminder_time ?? null)
   );
   const [botId, setBotId] = useState(initialData?.bot_id || '');
   const [botMentions, setBotMentions] = useState(initialData?.bot_mentions || '');
   const [botMentionAll, setBotMentionAll] = useState(initialData?.bot_mention_all || false);
   const [botCustomMessage, setBotCustomMessage] = useState(initialData?.bot_custom_message || '');
   const [bots, setBots] = useState<BotType[]>([]);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    // Try to load initial values without direct sync setState in effect body when possible
-    let timeoutId: NodeJS.Timeout;
-    if (isOpen && initialData) {
-      timeoutId = setTimeout(() => {
-        setReminderType(initialData.reminder_type || 'none');
-        setReminderTime(initialData.reminder_time 
-          ? new Date(initialData.reminder_time).toISOString().slice(0, 16) 
-          : '');
-        setBotId(initialData.bot_id || '');
-        setBotMentions(initialData.bot_mentions || '');
-        setBotMentionAll(initialData.bot_mention_all || false);
-        setBotCustomMessage(initialData.bot_custom_message || '');
-      }, 0);
-    }
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId);
-    };
-  }, [isOpen, initialData]);
-
-  useEffect(() => {
-    if (isOpen) {
-      // Load bots if needed
-      fetch('/api/bots')
-        .then(res => res.json())
-        .then(data => {
-          setBots(data);
-          if (data.length > 0 && (!initialData || !initialData.bot_id)) {
-            setBotId(data[0].id);
-          }
-        })
-        .catch(console.error);
-    }
+    if (!isOpen) return;
+    fetch('/api/bots')
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setBots(list);
+        if (list.length > 0 && (!initialData || !initialData.bot_id)) {
+          setBotId(list[0].id);
+        }
+      })
+      .catch(console.error);
   }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
+  const setQuickOffset = (minutes: number) => {
+    setReminderTime(getOffsetLocalDateTime(minutes));
+    setErrorMsg('');
+  };
+
   const handleSave = () => {
     if (reminderType !== 'none' && !reminderTime) {
-      alert('请选择提醒时间');
+      setErrorMsg('请选择提醒时间');
       return;
     }
-    
+    if (reminderType === 'robot' && !botId) {
+      setErrorMsg('请先选择一个机器人（或在设置页新增机器人）');
+      return;
+    }
+
+    const parsedDate = reminderType === 'none' ? null : new Date(reminderTime);
+    if (reminderType !== 'none' && (!parsedDate || Number.isNaN(parsedDate.getTime()))) {
+      setErrorMsg('提醒时间格式无效');
+      return;
+    }
+
     onSave({
       reminder_type: reminderType === 'none' ? null : reminderType,
-      reminder_time: reminderType === 'none' ? null : new Date(reminderTime).toISOString(),
+      reminder_time: reminderType === 'none' || !parsedDate ? null : parsedDate.toISOString(),
       bot_id: reminderType === 'robot' ? botId : null,
       bot_mentions: reminderType === 'robot' ? botMentions.trim() : null,
       bot_mention_all: reminderType === 'robot' ? botMentionAll : false,
@@ -87,109 +89,168 @@ export default function ReminderModal({ isOpen, onClose, onSave, initialData }: 
   };
 
   return (
-    <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white border border-gray-200 shadow-xl w-full max-w-sm flex flex-col rounded-md overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50/50">
-          <h2 className="text-[14px] font-bold text-gray-900">设置提醒</h2>
-          <button 
+    <div
+      className="fixed inset-0 bg-black/28 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-apple-backdrop"
+      onClick={onClose}
+    >
+      <div
+        className="apple-sheet animate-apple-sheet w-full max-w-sm p-5 flex flex-col gap-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">设置提醒</h2>
+          <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-900 transition-colors"
+            className="p-1 rounded-lg text-gray-400 hover:text-gray-900 hover:bg-[var(--surface-subtle)] transition-colors"
+            aria-label="关闭"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        
-        <div className="p-5 space-y-4">
+
+        <div className="space-y-4">
           <div>
-            <label className="block text-[12px] font-bold text-gray-500 mb-2">提醒类型</label>
-            <select
-              value={reminderType}
-              onChange={(e) => setReminderType(e.target.value as ReminderType)}
-              className="w-full text-[13px] bg-white border border-gray-200 px-3 py-2 rounded focus:outline-none focus:border-gray-400"
-            >
-              <option value="none">无提醒</option>
-              <option value="popup">弹窗提醒</option>
-              <option value="robot">机器人消息推送</option>
-            </select>
+            <label className="block text-[12px] font-medium text-gray-500 mb-1.5">提醒方式</label>
+            <div className="apple-segment w-full grid grid-cols-3">
+              {(
+                [
+                  { key: 'none', label: '无提醒' },
+                  { key: 'popup', label: '桌面通知' },
+                  { key: 'robot', label: '机器人' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    setReminderType(opt.key);
+                    setErrorMsg('');
+                  }}
+                  className={`rounded-[8px] py-1.5 text-[12px] font-medium transition-all ${
+                    reminderType === opt.key
+                      ? 'apple-segment-active'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {reminderType !== 'none' && (
-            <div>
-              <label className="block text-[12px] font-bold text-gray-500 mb-2">提醒时间</label>
+            <div className="space-y-2">
+              <label className="block text-[12px] font-medium text-gray-500">提醒时间</label>
               <input
                 type="datetime-local"
                 value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
-                className="w-full text-[13px] bg-white border border-gray-200 px-3 py-2 rounded focus:outline-none focus:border-gray-400"
+                onChange={(e) => {
+                  setReminderTime(e.target.value);
+                  setErrorMsg('');
+                }}
+                className="apple-input"
               />
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '15分钟后', mins: 15 },
+                  { label: '1小时后', mins: 60 },
+                  { label: '3小时后', mins: 180 },
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setQuickOffset(opt.mins)}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-[var(--surface-subtle)] text-gray-600 hover:text-gray-900 active:scale-[0.98] transition-all"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           {reminderType === 'robot' && (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div>
-                <label className="block text-[12px] font-bold text-gray-500 mb-2">选择机器人</label>
+                <label className="block text-[12px] font-medium text-gray-500 mb-1.5">选择机器人</label>
                 <select
                   value={botId}
                   onChange={(e) => setBotId(e.target.value)}
-                  className="w-full text-[13px] bg-white border border-gray-200 px-3 py-2 rounded focus:outline-none focus:border-gray-400"
+                  className="apple-input"
                 >
-                  {bots.length === 0 && <option value="" disabled>当前无机器人，请至设置中添加</option>}
-                  {bots.map(bot => (
-                    <option key={bot.id} value={bot.id}>{bot.name}</option>
+                  {bots.length === 0 && (
+                    <option value="" disabled>
+                      当前无机器人，请至设置中添加
+                    </option>
+                  )}
+                  {bots.map((bot) => (
+                    <option key={bot.id} value={bot.id}>
+                      {bot.name}
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-[12px] font-bold text-gray-500 mb-2">@ 提醒人 (可选)</label>
+                <label className="block text-[12px] font-medium text-gray-500 mb-1.5">@ 提醒人（可选）</label>
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="mentionAll"
+                  <div
+                    onClick={() => setBotMentionAll(!botMentionAll)}
+                    className="inline-flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer select-none"
+                  >
+                    <AppleCheckbox
                       checked={botMentionAll}
-                      onChange={(e) => setBotMentionAll(e.target.checked)}
-                      className="rounded border-gray-300 text-gray-900 focus:ring-gray-900"
+                      onChange={setBotMentionAll}
+                      size="sm"
+                      stopPropagation
+                      ariaLabel="@所有人"
                     />
-                    <label htmlFor="mentionAll" className="text-[13px] text-gray-700">@所有人</label>
+                    <span>@所有人</span>
                   </div>
-                  
+
                   {!botMentionAll && (
                     <input
                       type="text"
                       placeholder="输入人员姓名，多个可用逗号分隔"
                       value={botMentions}
                       onChange={(e) => setBotMentions(e.target.value)}
-                      className="w-full text-[13px] bg-white border border-gray-200 px-3 py-2 rounded focus:outline-none focus:border-gray-400 placeholder:text-gray-400"
+                      className="apple-input"
                     />
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] font-bold text-gray-500 mb-2">自定义消息内容 (可选)</label>
+                <label className="block text-[12px] font-medium text-gray-500 mb-1.5">
+                  自定义消息内容（可选）
+                </label>
                 <textarea
                   value={botCustomMessage}
                   onChange={(e) => setBotCustomMessage(e.target.value)}
-                  placeholder="【任务提醒】&#13;&#10;您有任务到期啦！"
-                  className="w-full text-[13px] bg-white border border-gray-200 px-3 py-2 rounded focus:outline-none focus:border-gray-400 placeholder:text-gray-400 min-h-[60px] resize-y"
+                  placeholder={'【任务提醒】\n您有任务到期啦！'}
+                  className="apple-input min-h-[68px] resize-y"
                 />
               </div>
             </div>
           )}
+
+          {errorMsg && (
+            <div className="text-[12px] text-red-600 bg-red-50 border border-red-100 px-3 py-2 rounded-xl">
+              {errorMsg}
+            </div>
+          )}
         </div>
 
-        <div className="border-t border-gray-100 p-4 bg-gray-50 flex items-center justify-end gap-3 mt-auto">
+        <div className="flex items-center justify-end gap-2 pt-1">
           <button
             onClick={onClose}
-            className="text-[13px] text-gray-500 hover:text-gray-900 font-medium px-4 py-2"
+            className="apple-btn-secondary px-3.5 py-1.5 text-[12.5px]"
           >
             取消
           </button>
           <button
             onClick={handleSave}
-            className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors"
+            className="apple-btn-primary px-4 py-1.5 text-[12.5px]"
           >
             <Check className="w-3.5 h-3.5" />
             保存设置

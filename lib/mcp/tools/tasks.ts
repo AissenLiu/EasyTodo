@@ -39,6 +39,16 @@ const dateField = z
 const tagFields = {
   tag_text: z.string().optional().describe('标签文本，例如「工作」'),
   tag_color: z.string().optional().describe('标签颜色，十六进制或 tailwind 色名'),
+  subtasks: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        text: z.string().min(1),
+        completed: z.boolean().optional(),
+      })
+    )
+    .optional()
+    .describe('子任务列表'),
 };
 
 export function registerTaskTools(server: McpServer) {
@@ -110,6 +120,11 @@ export function registerTaskTools(server: McpServer) {
         is_pinned: args.is_pinned,
         tag_text: args.tag_text ?? null,
         tag_color: args.tag_color ?? null,
+        subtasks: args.subtasks?.map((s, i) => ({
+          id: s.id || `sub-${Date.now()}-${i}`,
+          text: s.text,
+          completed: Boolean(s.completed),
+        })),
       });
       return jsonResult(task);
     }
@@ -144,6 +159,11 @@ export function registerTaskTools(server: McpServer) {
           is_pinned: item.is_pinned,
           tag_text: item.tag_text ?? null,
           tag_color: item.tag_color ?? null,
+          subtasks: item.subtasks?.map((s, i) => ({
+            id: s.id || `sub-${Date.now()}-${i}`,
+            text: s.text,
+            completed: Boolean(s.completed),
+          })),
         }))
       );
       return jsonResult({ count: created.length, tasks: created });
@@ -162,6 +182,15 @@ export function registerTaskTools(server: McpServer) {
         is_pinned: z.boolean().optional(),
         tag_text: z.string().nullable().optional().describe('传 null 可清除标签'),
         tag_color: z.string().nullable().optional(),
+        subtasks: z
+          .array(
+            z.object({
+              id: z.string().optional(),
+              text: z.string().min(1),
+              completed: z.boolean().optional(),
+            })
+          )
+          .optional(),
       }),
       annotations: ANNOTATION_WRITE,
     },
@@ -175,6 +204,11 @@ export function registerTaskTools(server: McpServer) {
         is_pinned: patch.is_pinned,
         tag_text: patch.tag_text,
         tag_color: patch.tag_color,
+        subtasks: patch.subtasks?.map((s, i) => ({
+          id: s.id || `sub-${Date.now()}-${i}`,
+          text: s.text,
+          completed: Boolean(s.completed),
+        })),
       });
       return jsonResult(updated);
     }

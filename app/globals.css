@@ -2,17 +2,60 @@
 @plugin "@tailwindcss/typography";
 
 :root {
-  --app-bg: oklch(96.8% 0.002 247.839);
+  --font-apple-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  --font-apple-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --app-bg: #f3f3f5;
   --app-fg: var(--color-gray-900);
+  --surface-shell: #f3f3f5;
+  --surface-canvas: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: rgba(15, 23, 42, 0.045);
+  --surface-hover: rgba(15, 23, 42, 0.04);
+  --surface-sidebar-hover: rgba(15, 23, 42, 0.048);
+  --surface-sidebar-active: rgba(15, 23, 42, 0.082);
+  --surface-popover: rgba(255, 255, 255, 0.86);
+  --surface-inspector: rgba(248, 248, 250, 0.72);
+
+  --border-canvas: rgba(15, 23, 42, 0.075);
+  --border-hairline: rgba(15, 23, 42, 0.07);
+  --border-control: rgba(15, 23, 42, 0.11);
+
+  --shadow-canvas:
+    0 0.5px 1px rgba(0, 0, 0, 0.04),
+    0 2px 10px rgba(0, 0, 0, 0.035);
+  --shadow-card-float:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 24px -6px rgba(15, 23, 42, 0.09);
+  --shadow-popover:
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    0 8px 28px -6px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-sheet:
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    0 22px 54px -12px rgba(15, 23, 42, 0.22),
+    0 4px 12px rgba(15, 23, 42, 0.06);
+  --ring-focus: 0 0 0 3px rgba(15, 23, 42, 0.075);
+  --scrollbar-thumb: rgba(15, 23, 42, 0.22);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.4);
 }
 
 html {
-  background-color: var(--app-bg);
+  background-color: var(--surface-shell);
+  font-family: var(--font-apple-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  background-color: var(--app-bg);
+  background-color: var(--surface-shell);
   color: var(--app-fg);
+  font-family: var(--font-apple-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .theme-shell,
@@ -24,14 +67,256 @@ textarea,
 select,
 button {
   transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease;
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
 }
 
 ::selection {
-  background-color: color-mix(in oklab, var(--color-gray-900) 18%, transparent);
+  background-color: color-mix(in oklab, var(--color-gray-900) 15%, transparent);
+}
+
+/* 细腻克制的桌面端滚动条：静止时隐藏，滚动或悬停滑块时显现 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+
+.is-scrolling::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb);
+}
+
+::-webkit-scrollbar-thumb:hover,
+.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .is-scrolling {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+/* 苹果风柔和微动效 */
+@keyframes apple-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes apple-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes apple-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes apple-toast-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes apple-check-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes apple-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-apple-pop {
+  animation: apple-pop-in 175ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-apple-sheet {
+  animation: apple-sheet-in 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-apple-backdrop {
+  animation: apple-backdrop-in 170ms ease-out both;
+}
+
+.animate-apple-toast {
+  animation: apple-toast-up 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-apple-check {
+  animation: apple-check-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-apple-expand {
+  animation: apple-expand-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@layer components {
+  .apple-card {
+    border-radius: 1rem;
+    border: 1px solid var(--border-hairline);
+    background-color: var(--surface-elevated);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+  }
+
+  .apple-popover {
+    border-radius: 0.875rem;
+    border: 1px solid var(--border-control);
+    background-color: var(--surface-popover);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .apple-sheet {
+    border-radius: 1.125rem;
+    border: 1px solid var(--border-control);
+    background-color: var(--surface-elevated);
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .apple-input {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    background-color: var(--surface-subtle);
+    padding: 0.5rem 0.75rem;
+    font-size: 13px;
+    color: var(--color-gray-900);
+    outline: none;
+  }
+
+  .apple-input::placeholder {
+    color: var(--color-gray-400);
+  }
+
+  .apple-input:hover {
+    border-color: var(--border-hairline);
+  }
+
+  .apple-input:focus {
+    background-color: var(--surface-elevated);
+    border-color: var(--border-control);
+    box-shadow: var(--ring-focus);
+  }
+
+  .apple-segment {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 0.625rem;
+    background-color: var(--surface-subtle);
+    padding: 2px;
+  }
+
+  .apple-segment-active {
+    background-color: var(--surface-elevated);
+    color: var(--color-gray-900);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
+  }
+
+  .apple-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 0.6875rem;
+    background-color: var(--color-gray-900);
+    color: var(--color-white);
+    font-weight: 500;
+  }
+
+  .apple-btn-primary:hover:not(:disabled) {
+    background-color: var(--color-gray-800);
+  }
+
+  .apple-btn-primary:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .apple-btn-primary:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .apple-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 0.6875rem;
+    border: 1px solid var(--border-control);
+    background-color: var(--surface-elevated);
+    color: var(--color-gray-700);
+    font-weight: 500;
+  }
+
+  .apple-btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-subtle);
+    color: var(--color-gray-900);
+  }
+
+  .apple-btn-secondary:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .apple-btn-secondary:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
 }
 
 [data-theme='light'] {
@@ -40,24 +325,61 @@ button {
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --app-bg: oklch(14.5% 0.008 255);
+  --app-bg: oklch(13% 0.007 255);
   --app-fg: var(--color-gray-900);
-  --color-white: oklch(17.8% 0.01 255);
-  --color-gray-50: oklch(21.5% 0.012 255);
-  --color-gray-100: oklch(25% 0.013 255);
-  --color-gray-200: oklch(30% 0.015 255);
-  --color-gray-300: oklch(38% 0.016 255);
-  --color-gray-400: oklch(57% 0.02 255);
-  --color-gray-500: oklch(67% 0.018 255);
-  --color-gray-600: oklch(76% 0.015 255);
-  --color-gray-700: oklch(83% 0.012 255);
-  --color-gray-800: oklch(90% 0.009 255);
+  --surface-shell: oklch(13% 0.007 255);
+  --surface-canvas: oklch(17.5% 0.009 255);
+  --surface-elevated: oklch(20.8% 0.01 255);
+  --surface-subtle: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.05);
+  --surface-sidebar-hover: rgba(255, 255, 255, 0.055);
+  --surface-sidebar-active: rgba(255, 255, 255, 0.11);
+  --surface-popover: rgba(34, 36, 42, 0.84);
+  --surface-inspector: rgba(255, 255, 255, 0.02);
+
+  --border-canvas: rgba(255, 255, 255, 0.085);
+  --border-hairline: rgba(255, 255, 255, 0.075);
+  --border-control: rgba(255, 255, 255, 0.13);
+
+  --shadow-canvas:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 4px 16px rgba(0, 0, 0, 0.32);
+  --shadow-card-float:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 10px 28px -6px rgba(0, 0, 0, 0.48);
+  --shadow-popover:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 14px 36px -6px rgba(0, 0, 0, 0.58);
+  --shadow-sheet:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 24px 64px -10px rgba(0, 0, 0, 0.65);
+  --ring-focus: 0 0 0 3px rgba(255, 255, 255, 0.11);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.4);
+
+  --color-white: oklch(17.5% 0.009 255);
+  --color-gray-50: oklch(21.2% 0.011 255);
+  --color-gray-100: oklch(25% 0.012 255);
+  --color-gray-200: oklch(30% 0.014 255);
+  --color-gray-300: oklch(38% 0.015 255);
+  --color-gray-400: oklch(57% 0.018 255);
+  --color-gray-500: oklch(67% 0.016 255);
+  --color-gray-600: oklch(76% 0.014 255);
+  --color-gray-700: oklch(83% 0.011 255);
+  --color-gray-800: oklch(90% 0.008 255);
   --color-gray-900: oklch(96% 0.004 255);
   --color-red-50: oklch(23% 0.03 20);
   --color-red-100: oklch(28% 0.045 20);
+  --color-amber-50: oklch(24% 0.035 75);
+  --color-amber-100: oklch(29% 0.05 75);
+  --color-amber-200: oklch(40% 0.07 75);
+  --color-orange-50: oklch(24% 0.035 45);
+  --color-emerald-50: oklch(23% 0.035 160);
+  --color-emerald-100: oklch(28% 0.045 160);
+  --color-emerald-200: oklch(46% 0.08 165);
   --color-blue-50: oklch(24% 0.035 255);
-  --color-blue-200: oklch(74% 0.08 255);
-  --color-emerald-200: oklch(78% 0.08 170);
+  --color-blue-100: oklch(29% 0.05 255);
+  --color-blue-200: oklch(50% 0.08 255);
 }
 
 [data-theme='dark'] .prose,

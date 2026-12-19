@@ -3,6 +3,7 @@ import { open, Database } from 'sqlite';
 import path from 'path';
 
 let db: Database<sqlite3.Database, sqlite3.Statement> | null = null;
+let schemaReadyPromise: Promise<void> | null = null;
 
 async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statement>) {
   await currentDb.exec(`
@@ -29,14 +30,19 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
       bot_custom_message TEXT,
       is_pinned BOOLEAN NOT NULL DEFAULT 0,
       tag_text TEXT,
-      tag_color TEXT
+      tag_color TEXT,
+      completed_at TEXT,
+      priority TEXT NOT NULL DEFAULT 'none',
+      notes TEXT NOT NULL DEFAULT '',
+      subtasks TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY,
       api_base TEXT NOT NULL DEFAULT 'https://api.openai.com/v1',
       api_key TEXT NOT NULL DEFAULT '',
-      model TEXT NOT NULL DEFAULT 'gpt-4o'
+      model TEXT NOT NULL DEFAULT 'gpt-4o',
+      app_icon TEXT NOT NULL DEFAULT 'graphite'
     );
 
     CREATE TABLE IF NOT EXISTS reports (
@@ -115,6 +121,12 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
       client_origin TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS widget_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      config_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   await currentDb.run(`
@@ -161,6 +173,18 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
   } catch (err) {}
   try {
     await currentDb.run(`ALTER TABLE tasks ADD COLUMN tag_color TEXT`);
+  } catch (err) {}
+  try {
+    await currentDb.run(`ALTER TABLE tasks ADD COLUMN completed_at TEXT`);
+  } catch (err) {}
+  try {
+    await currentDb.run(`ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'none'`);
+  } catch (err) {}
+  try {
+    await currentDb.run(`ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''`);
+  } catch (err) {}
+  try {
+    await currentDb.run(`ALTER TABLE tasks ADD COLUMN subtasks TEXT NOT NULL DEFAULT '[]'`);
   } catch (err) {}
   try {
     await currentDb.run(`ALTER TABLE reports ADD COLUMN report_type TEXT NOT NULL DEFAULT 'daily'`);
@@ -249,6 +273,9 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
   try {
     await currentDb.run(`ALTER TABLE memos ADD COLUMN updated_at TEXT NOT NULL DEFAULT (datetime('now'))`);
   } catch (err) {}
+  try {
+    await currentDb.run(`ALTER TABLE settings ADD COLUMN app_icon TEXT NOT NULL DEFAULT 'graphite'`);
+  } catch (err) {}
 
   await currentDb.exec(`
     CREATE INDEX IF NOT EXISTS idx_countdowns_active ON countdowns(is_active, updated_at DESC);
@@ -258,6 +285,7 @@ async function ensureSchema(currentDb: Database<sqlite3.Database, sqlite3.Statem
     CREATE INDEX IF NOT EXISTS idx_memos_updated_at ON memos(updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_memos_pinned_updated ON memos(is_pinned DESC, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_mcp_audit_logs_created_at ON mcp_audit_logs(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_tasks_completed_at ON tasks(completed, completed_at DESC);
   `);
 }
 
@@ -273,6 +301,13 @@ export async function getDb() {
     });
   }
 
-  await ensureSchema(db);
+  if (!schemaReadyPromise) {
+    schemaReadyPromise = ensureSchema(db).catch((err) => {
+      schemaReadyPromise = null;
+      throw err;
+    });
+  }
+
+  await schemaReadyPromise;
   return db;
 }

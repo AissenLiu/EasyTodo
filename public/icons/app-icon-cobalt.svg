@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="ff-cobalt-bg" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4aa3ff" />
+      <stop offset="52%" stop-color="#0a84ff" />
+      <stop offset="100%" stop-color="#0055d4" />
+    </linearGradient>
+    <radialGradient id="ff-cobalt-sheen" cx="50%" cy="12%" r="72%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+    <filter id="ff-cobalt-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.26" />
+    </filter>
+  </defs>
+  <g >
+    <rect x="0" y="0" width="1024" height="1024" rx="233" fill="url(#ff-cobalt-bg)" />
+    <rect x="0" y="0" width="1024" height="1024" rx="233" fill="url(#ff-cobalt-sheen)" />
+    <rect x="4" y="4" width="1016" height="1016" rx="229" stroke="rgba(255,255,255,0.28)" stroke-width="8" />
+  </g>
+  <g transform="translate(0, 0) scale(1)">
+    <rect x="196" y="206" width="632" height="612" rx="132" fill="#ffffff" fill-opacity="0.16" />
+    <rect x="200" y="210" width="624" height="604" rx="128" stroke="rgba(255,255,255,0.28)" stroke-width="6" />
+    <circle cx="364" cy="402" r="98" fill="#ffffff" />
+    <path d="M320 404 L352 436 L414 370" stroke="#0066eb" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="506" y="366" width="244" height="32" rx="16" fill="rgba(255,255,255,0.48)" />
+    <rect x="506" y="422" width="166" height="24" rx="12" fill="rgba(255,255,255,0.48)" fill-opacity="0.72" />
+    <circle cx="326" cy="586" r="24" stroke="rgba(255,255,255,0.48)" stroke-width="14" />
+    <rect x="386" y="572" width="356" height="28" rx="14" fill="rgba(255,255,255,0.48)" fill-opacity="0.82" />
+    <circle cx="326" cy="696" r="24" stroke="rgba(255,255,255,0.48)" stroke-width="14" stroke-opacity="0.72" />
+    <rect x="386" y="682" width="268" height="28" rx="14" fill="rgba(255,255,255,0.48)" fill-opacity="0.55" />
+  </g>
+</svg>

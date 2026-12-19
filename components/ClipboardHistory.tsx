@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Search, Trash2, Eraser, Check } from 'lucide-react';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 type ClipboardItem = {
   id: string;
@@ -125,13 +126,15 @@ export default function ClipboardHistory() {
     }
   };
 
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
   const handleClear = async () => {
-    if (!window.confirm('确定清空全部剪切板历史吗？')) return;
     try {
       setIsClearing(true);
       const res = await fetch('/api/clipboard', { method: 'DELETE' });
       if (!res.ok) throw new Error('清空失败');
       setItems([]);
+      setConfirmClearOpen(false);
     } catch (e) {
       console.error(e);
       setError('清空失败，请稍后重试。');
@@ -142,20 +145,20 @@ export default function ClipboardHistory() {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex items-center justify-between gap-4 mb-6">
+      <div className="flex items-center justify-between gap-3 mb-5">
         <div className="relative flex-1 max-w-xl">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full bg-gray-50 border border-gray-200 py-2.5 pl-10 pr-4 text-[13px] rounded focus:outline-none focus:border-gray-300 focus:bg-white text-gray-900 placeholder:text-gray-400"
+            className="apple-input h-9 pl-9 pr-4 text-[13px]"
           />
         </div>
         <button
-          onClick={handleClear}
+          onClick={() => setConfirmClearOpen(true)}
           disabled={isClearing || items.length === 0}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-[12px] font-medium border border-gray-200 bg-gray-50 text-gray-600 hover:text-gray-900 hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors"
+          className="apple-btn-secondary px-3.5 py-2 text-[12px]"
         >
           <Eraser className="w-3.5 h-3.5" />
           清空全部
@@ -163,12 +166,12 @@ export default function ClipboardHistory() {
       </div>
 
       {error && (
-        <div className="mb-4 text-[12px] text-red-500 bg-red-50 border border-red-100 px-3 py-2 rounded">
+        <div className="mb-4 text-[12px] text-red-500 bg-red-50 border border-red-100 px-3.5 py-2.5 rounded-xl">
           {error}
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto border border-gray-200 bg-white rounded">
+      <div className="apple-card flex-1 min-h-0 overflow-y-auto">
         {isLoading ? (
           <div className="h-full min-h-36 flex items-center justify-center text-[13px] text-gray-400">
             加载中...
@@ -178,32 +181,41 @@ export default function ClipboardHistory() {
             暂无记录，复制一段文本后会自动出现在这里。
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-[var(--border-hairline)]">
             {items.map((item) => (
-              <article key={item.id} className="px-4 py-3">
+              <article
+                key={item.id}
+                className="px-4 py-3.5 hover:bg-[var(--surface-hover)] transition-colors"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] text-gray-800 whitespace-pre-wrap break-words leading-6">
+                    <p className="text-[13.5px] text-gray-800 whitespace-pre-wrap break-words leading-6">
                       {item.content}
                     </p>
-                    <div className="flex items-center gap-3 mt-2 text-[11px] text-gray-400">
+                    <div className="flex items-center gap-2.5 mt-2 text-[11px] text-gray-400 tabular-nums">
                       <span>{formatDateTime(item.created_at)}</span>
-                      <span className="uppercase tracking-wide">{item.source || 'system'}</span>
+                      <span className="rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+                        {item.source || 'system'}
+                      </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       onClick={() => handleCopy(item)}
                       disabled={busyId === item.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] border border-gray-200 bg-gray-50 text-gray-600 hover:bg-white hover:text-gray-900 disabled:opacity-50 rounded transition-colors"
+                      className="apple-btn-secondary px-2.5 py-1.5 text-[12px]"
                     >
-                      {copiedId === item.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedId === item.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
                       {copiedId === item.id ? '已复制' : '复制'}
                     </button>
                     <button
                       onClick={() => handleDelete(item.id)}
                       disabled={busyId === item.id}
-                      className="inline-flex items-center gap-1 px-2 py-1.5 text-[12px] border border-gray-200 bg-gray-50 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-50 rounded transition-colors"
+                      className="inline-flex items-center justify-center rounded-[11px] border border-[var(--border-control)] bg-[var(--surface-elevated)] p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 hover:border-red-200 active:scale-[0.98] disabled:opacity-50 transition-all"
                       aria-label="删除记录"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -215,6 +227,17 @@ export default function ClipboardHistory() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        title="清空全部剪切板历史"
+        description={`将永久清空当前 ${items.length} 条历史记录，此操作无法撤销。`}
+        confirmLabel="清空全部"
+        destructive
+        busy={isClearing}
+        onConfirm={() => void handleClear()}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
     </div>
   );
 }

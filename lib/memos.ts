@@ -2,6 +2,8 @@ export type MemoRecord = {
   id: string;
   title: string;
   content: string;
+  category: string | null;
+  is_pinned: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -15,7 +17,7 @@ export function normalizeMemoTitle(title: unknown, content: unknown) {
   const contentText = typeof content === 'string' ? content.trim() : '';
   const firstLine = contentText
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => line.replace(/^#+\s*/, '').trim())
     .find(Boolean);
 
   if (firstLine) {
@@ -25,8 +27,18 @@ export function normalizeMemoTitle(title: unknown, content: unknown) {
   return '未命名备忘录';
 }
 
+export function normalizeMemoCategory(category: unknown): string | null {
+  if (typeof category !== 'string') return null;
+  const trimmed = category.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, 30);
+}
+
 export function getMemoPreview(content: string) {
-  const compact = content.replace(/\s+/g, ' ').trim();
+  const compact = content
+    .replace(/[#>*`~\[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!compact) {
     return '空白备忘录';
   }
@@ -76,8 +88,13 @@ export function formatMemoFullTime(input: string) {
   )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-export function sortMemosByUpdatedAt<T extends { updated_at: string }>(memos: T[]) {
+export function sortMemosByUpdatedAt<
+  T extends { updated_at: string; is_pinned?: boolean | number }
+>(memos: T[]) {
   return [...memos].sort((a, b) => {
+    const pinA = a.is_pinned ? 1 : 0;
+    const pinB = b.is_pinned ? 1 : 0;
+    if (pinA !== pinB) return pinB - pinA;
     if (a.updated_at === b.updated_at) return 0;
     return a.updated_at < b.updated_at ? 1 : -1;
   });

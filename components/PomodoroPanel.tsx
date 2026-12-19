@@ -1,19 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Pause, Play, RotateCcw, Save } from 'lucide-react';
 import {
-  DEFAULT_POMODORO_SETTINGS,
   formatTimerSeconds,
-  getNextSessionTypeAfterCompletion,
   getSessionLabel,
   getSessionMinutes,
-  normalizePomodoroSettings,
-  type PomodoroSessionRecord,
   type PomodoroSessionType,
   type PomodoroSettings,
-  type PomodoroTimerStatus
 } from '@/lib/pomodoro';
+import { usePomodoro } from '@/components/PomodoroProvider';
 
 type SettingsDraft = {
   work_minutes: number;
@@ -26,7 +22,7 @@ const draftFromSettings = (settings: PomodoroSettings): SettingsDraft => ({
   work_minutes: settings.work_minutes,
   short_break_minutes: settings.short_break_minutes,
   long_break_minutes: settings.long_break_minutes,
-  long_break_interval: settings.long_break_interval
+  long_break_interval: settings.long_break_interval,
 });
 
 const formatDateTime = (value: string) => {
@@ -35,228 +31,39 @@ const formatDateTime = (value: string) => {
   return date.toLocaleString('zh-CN', { hour12: false });
 };
 
-const inputCls =
-  'w-full bg-white border border-gray-200 px-3 py-2 text-[13px] text-gray-900 rounded focus:outline-none focus:border-gray-400';
+const inputCls = 'apple-input mt-1.5';
 
 export default function PomodoroPanel() {
-  const [settings, setSettings] = useState<PomodoroSettings>(DEFAULT_POMODORO_SETTINGS);
-  const [draftSettings, setDraftSettings] = useState<SettingsDraft>(draftFromSettings(DEFAULT_POMODORO_SETTINGS));
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const {
+    settings,
+    isLoading,
+    isSavingSettings,
+    currentType,
+    timerStatus,
+    remainingSeconds,
+    recentSessions,
+    error,
+    startOrResume,
+    pause,
+    resetCurrentStage,
+    switchStage,
+    saveSettings,
+  } = usePomodoro();
 
-  const [currentType, setCurrentType] = useState<PomodoroSessionType>('work');
-  const [timerStatus, setTimerStatus] = useState<PomodoroTimerStatus>('idle');
-  const [remainingSeconds, setRemainingSeconds] = useState(DEFAULT_POMODORO_SETTINGS.work_minutes * 60);
-  const [completedWorkCount, setCompletedWorkCount] = useState(0);
-
-  const [recentSessions, setRecentSessions] = useState<PomodoroSessionRecord[]>([]);
-  const [error, setError] = useState('');
-
-  const timerStatusRef = useRef<PomodoroTimerStatus>('idle');
-  const currentTypeRef = useRef<PomodoroSessionType>('work');
-  const settingsRef = useRef<PomodoroSettings>(DEFAULT_POMODORO_SETTINGS);
-  const completedWorkCountRef = useRef(0);
-  const targetEndAtRef = useRef<number | null>(null);
-  const sessionStartedAtRef = useRef<string | null>(null);
-  const plannedMinutesRef = useRef<number | null>(null);
-  const completeLockRef = useRef(false);
-
-  useEffect(() => {
-    timerStatusRef.current = timerStatus;
-  }, [timerStatus]);
+  const [draftSettings, setDraftSettings] = useState<SettingsDraft>(() =>
+    draftFromSettings(settings)
+  );
+  const [savedTip, setSavedTip] = useState(false);
 
   useEffect(() => {
-    currentTypeRef.current = currentType;
-  }, [currentType]);
-
-  useEffect(() => {
-    settingsRef.current = settings;
+    setDraftSettings(draftFromSettings(settings));
   }, [settings]);
 
-  useEffect(() => {
-    completedWorkCountRef.current = completedWorkCount;
-  }, [completedWorkCount]);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const [settingsRes, sessionsRes] = await Promise.all([
-          fetch('/api/pomodoro/settings'),
-          fetch('/api/pomodoro/sessions?limit=12')
-        ]);
-        const settingsData = normalizePomodoroSettings(await settingsRes.json());
-        const sessionsData = (await sessionsRes.json()) as PomodoroSessionRecord[];
-
-        setSettings(settingsData);
-        setDraftSettings(draftFromSettings(settingsData));
-        setRecentSessions(Array.isArray(sessionsData) ? sessionsData : []);
-
-        const workCompleted = (Array.isArray(sessionsData) ? sessionsData : []).filter(
-          (item) => item.session_type === 'work' && item.status === 'completed'
-        ).length;
-        setCompletedWorkCount(workCompleted);
-        setRemainingSeconds(settingsData.work_minutes * 60);
-      } catch (e) {
-        console.error(e);
-        setError('加载番茄钟数据失败，请稍后重试。');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    load();
-  }, []);
-
-  const resetCurrentStage = () => {
-    targetEndAtRef.current = null;
-    sessionStartedAtRef.current = null;
-    plannedMinutesRef.current = null;
-    completeLockRef.current = false;
-    setTimerStatus('idle');
-    setRemainingSeconds(getSessionMinutes(currentTypeRef.current, settingsRef.current) * 60);
-  };
-
-  const switchStage = (type: PomodoroSessionType) => {
-    currentTypeRef.current = type;
-    setCurrentType(type);
-    targetEndAtRef.current = null;
-    sessionStartedAtRef.current = null;
-    plannedMinutesRef.current = null;
-    completeLockRef.current = false;
-    setTimerStatus('idle');
-    setRemainingSeconds(getSessionMinutes(type, settingsRef.current) * 60);
-  };
-
-  const completeCurrentStage = async () => {
-    if (completeLockRef.current) return;
-    completeLockRef.current = true;
-
-    const endedAt = new Date().toISOString();
-    const type = currentTypeRef.current;
-    const plannedMinutes =
-      plannedMinutesRef.current ?? getSessionMinutes(type, settingsRef.current);
-    const startedAt =
-      sessionStartedAtRef.current ??
-      new Date(Date.now() - plannedMinutes * 60 * 1000).toISOString();
-
-    const payload = {
-      session_type: type,
-      planned_minutes: plannedMinutes,
-      started_at: startedAt,
-      ended_at: endedAt,
-      status: 'completed'
-    };
-
-    try {
-      const res = await fetch('/api/pomodoro/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const savedSession = (await res.json()) as PomodoroSessionRecord;
-      if (savedSession && savedSession.id) {
-        setRecentSessions((prev) => [savedSession, ...prev].slice(0, 12));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
-    let nextWorkCount = completedWorkCountRef.current;
-    if (type === 'work') {
-      nextWorkCount += 1;
-      completedWorkCountRef.current = nextWorkCount;
-      setCompletedWorkCount(nextWorkCount);
-    }
-
-    const nextType = getNextSessionTypeAfterCompletion(
-      type,
-      nextWorkCount,
-      settingsRef.current.long_break_interval
-    );
-
-    currentTypeRef.current = nextType;
-    setCurrentType(nextType);
-    setTimerStatus('idle');
-    setRemainingSeconds(getSessionMinutes(nextType, settingsRef.current) * 60);
-    targetEndAtRef.current = null;
-    sessionStartedAtRef.current = null;
-    plannedMinutesRef.current = null;
-    completeLockRef.current = false;
-  };
-
-  useEffect(() => {
-    if (timerStatus !== 'running') return;
-
-    const tick = () => {
-      if (targetEndAtRef.current === null) return;
-      const diff = targetEndAtRef.current - Date.now();
-      const nextSeconds = Math.ceil(diff / 1000);
-
-      if (nextSeconds <= 0) {
-        setRemainingSeconds(0);
-        targetEndAtRef.current = null;
-        setTimerStatus('idle');
-        void completeCurrentStage();
-        return;
-      }
-
-      setRemainingSeconds(nextSeconds);
-    };
-
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-  }, [timerStatus]);
-
-  const handleStartOrResume = () => {
-    if (timerStatusRef.current === 'running') return;
-    if (timerStatusRef.current === 'idle') {
-      if (remainingSeconds <= 0) {
-        setRemainingSeconds(getSessionMinutes(currentTypeRef.current, settingsRef.current) * 60);
-      }
-      sessionStartedAtRef.current = new Date().toISOString();
-      plannedMinutesRef.current = Math.max(1, Math.ceil(remainingSeconds / 60));
-    }
-
-    targetEndAtRef.current = Date.now() + Math.max(1, remainingSeconds) * 1000;
-    setTimerStatus('running');
-  };
-
-  const handlePause = () => {
-    if (timerStatusRef.current !== 'running') return;
-    if (targetEndAtRef.current !== null) {
-      const diff = targetEndAtRef.current - Date.now();
-      setRemainingSeconds(Math.max(0, Math.ceil(diff / 1000)));
-    }
-    targetEndAtRef.current = null;
-    setTimerStatus('paused');
-  };
-
   const handleSaveSettings = async () => {
-    setIsSavingSettings(true);
-    setError('');
-    const normalized = normalizePomodoroSettings({
-      ...draftSettings,
-      id: 1
-    });
-
-    try {
-      const res = await fetch('/api/pomodoro/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(normalized)
-      });
-      const data = normalizePomodoroSettings(await res.json());
-      setSettings(data);
-      setDraftSettings(draftFromSettings(data));
-      if (timerStatusRef.current === 'idle') {
-        setRemainingSeconds(getSessionMinutes(currentTypeRef.current, data) * 60);
-      }
-    } catch (e) {
-      console.error(e);
-      setError('保存设置失败，请稍后重试。');
-    } finally {
-      setIsSavingSettings(false);
+    const ok = await saveSettings(draftSettings);
+    if (ok) {
+      setSavedTip(true);
+      window.setTimeout(() => setSavedTip(false), 1800);
     }
   };
 
@@ -264,7 +71,7 @@ export default function PomodoroPanel() {
     const parsed = Number(value);
     setDraftSettings((prev) => ({
       ...prev,
-      [key]: Number.isFinite(parsed) ? Math.trunc(parsed) : prev[key]
+      [key]: Number.isFinite(parsed) ? Math.trunc(parsed) : prev[key],
     }));
   };
 
@@ -278,124 +85,144 @@ export default function PomodoroPanel() {
     timerStatus === 'running' ? '进行中' : timerStatus === 'paused' ? '已暂停' : '待开始';
 
   return (
-    <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-6">
-      <section className="bg-white border border-gray-200 p-6 lg:p-8">
-        <div className="flex items-end justify-between mb-6">
-          <div>
-            <h2 className="text-2xl font-black tracking-wider text-gray-900 uppercase mb-1">番茄钟</h2>
-            <p className="text-[13px] text-gray-400">专注、休息、循环推进</p>
-          </div>
-          <div className="text-right">
-            <div className="text-[12px] text-gray-400">状态</div>
-            <div className="text-[13px] font-bold text-gray-900">{statusLabel}</div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 mb-6">
-          {(['work', 'short_break', 'long_break'] as PomodoroSessionType[]).map((type) => (
-            <button
-              key={type}
-              onClick={() => switchStage(type)}
-              className={`px-3 py-2 text-[13px] border transition-colors ${
-                currentType === type
-                  ? 'bg-gray-900 text-white border-gray-900'
-                  : 'bg-white text-gray-600 border-gray-200 hover:text-gray-900 hover:bg-gray-50'
+    <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5">
+      <section className="apple-card p-6 lg:p-7 flex flex-col justify-between">
+        <div>
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <div className="apple-segment flex-1 grid grid-cols-3">
+              {(['work', 'short_break', 'long_break'] as PomodoroSessionType[]).map((type) => (
+                <button
+                  key={type}
+                  onClick={() => switchStage(type)}
+                  className={`px-3 py-1.5 text-[12.5px] rounded-[8px] font-medium transition-all ${
+                    currentType === type
+                      ? 'apple-segment-active'
+                      : 'text-gray-500 hover:text-gray-900'
+                  }`}
+                >
+                  {getSessionLabel(type)}
+                </button>
+              ))}
+            </div>
+            <span
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                timerStatus === 'running'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : timerStatus === 'paused'
+                  ? 'bg-amber-50 text-amber-700'
+                  : 'bg-[var(--surface-subtle)] text-gray-500'
               }`}
             >
-              {getSessionLabel(type)}
-            </button>
-          ))}
-        </div>
-
-        <div className="border border-gray-200 p-6 mb-5 bg-gray-50/40">
-          <div className="text-[12px] text-gray-500 mb-2">{getSessionLabel(currentType)}</div>
-          <div className="text-6xl font-black tracking-wider text-gray-900 mb-4">
-            {formatTimerSeconds(remainingSeconds)}
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  timerStatus === 'running'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : timerStatus === 'paused'
+                    ? 'bg-amber-500'
+                    : 'bg-gray-400'
+                }`}
+              />
+              {statusLabel}
+            </span>
           </div>
-          <div className="h-1.5 w-full bg-gray-200 overflow-hidden">
-            <div className="h-full bg-gray-900 transition-all duration-300" style={{ width: `${progress}%` }} />
+
+          <div className="rounded-2xl border border-[var(--border-hairline)] p-8 mb-6 bg-[var(--surface-subtle)]">
+            <div className="text-[12px] font-medium text-gray-500 mb-2">
+              {getSessionLabel(currentType)}
+            </div>
+            <div className="text-6xl font-bold tracking-[-0.03em] tabular-nums text-gray-900 mb-6">
+              {formatTimerSeconds(remainingSeconds)}
+            </div>
+            <div className="h-1.5 w-full bg-[var(--border-hairline)] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gray-900 rounded-full transition-all duration-300"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {timerStatus === 'running' ? (
+        <div>
+          <div className="flex flex-wrap gap-2.5">
+            {timerStatus === 'running' ? (
+              <button
+                onClick={pause}
+                className="apple-btn-primary px-5 py-2.5 text-[13px]"
+              >
+                <Pause className="w-4 h-4" />
+                暂停
+              </button>
+            ) : (
+              <button
+                onClick={startOrResume}
+                className="apple-btn-primary px-5 py-2.5 text-[13px]"
+              >
+                <Play className="w-4 h-4" />
+                {timerStatus === 'paused' ? '继续' : '开始专注'}
+              </button>
+            )}
             <button
-              onClick={handlePause}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-[13px] font-medium hover:bg-gray-800 transition-colors"
+              onClick={resetCurrentStage}
+              className="apple-btn-secondary px-4 py-2.5 text-[13px]"
             >
-              <Pause className="w-4 h-4" />
-              暂停
+              <RotateCcw className="w-4 h-4" />
+              重置
             </button>
-          ) : (
-            <button
-              onClick={handleStartOrResume}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-[13px] font-medium hover:bg-gray-800 transition-colors"
-            >
-              <Play className="w-4 h-4" />
-              {timerStatus === 'paused' ? '继续' : '开始'}
-            </button>
-          )}
-          <button
-            onClick={resetCurrentStage}
-            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-200 bg-white text-[13px] text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
-          >
-            <RotateCcw className="w-4 h-4" />
-            重置
-          </button>
-        </div>
+          </div>
 
-        {error && <div className="mt-4 text-[12px] text-red-500">{error}</div>}
+          {error && <div className="mt-4 text-[12px] text-red-500">{error}</div>}
+        </div>
       </section>
 
-      <section className="space-y-6">
-        <div className="bg-white border border-gray-200 p-6">
-          <div className="flex items-center justify-between mb-5">
-            <h3 className="text-[14px] font-bold text-gray-900">计时设置</h3>
+      <section className="space-y-5">
+        <div className="apple-card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-gray-900">计时设置</h3>
             <button
               onClick={handleSaveSettings}
               disabled={isSavingSettings}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-[12px] font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors"
+              className="apple-btn-primary px-3 py-1.5 text-[12px]"
             >
-              <Save className="w-3.5 h-3.5" />
-              保存
+              {savedTip ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Save className="w-3.5 h-3.5" />}
+              {savedTip ? '已保存' : '保存'}
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="block text-[12px] text-gray-500">
-              工作时长(分钟)
+            <label className="block text-[12px] font-medium text-gray-500">
+              工作时长 (分钟)
               <input
                 type="number"
                 min={1}
                 max={180}
                 value={draftSettings.work_minutes}
                 onChange={(e) => setDraftNumber('work_minutes', e.target.value)}
-                className={`${inputCls} mt-1.5`}
+                className={inputCls}
               />
             </label>
-            <label className="block text-[12px] text-gray-500">
-              短休息(分钟)
+            <label className="block text-[12px] font-medium text-gray-500">
+              短休息 (分钟)
               <input
                 type="number"
                 min={1}
                 max={90}
                 value={draftSettings.short_break_minutes}
                 onChange={(e) => setDraftNumber('short_break_minutes', e.target.value)}
-                className={`${inputCls} mt-1.5`}
+                className={inputCls}
               />
             </label>
-            <label className="block text-[12px] text-gray-500">
-              长休息(分钟)
+            <label className="block text-[12px] font-medium text-gray-500">
+              长休息 (分钟)
               <input
                 type="number"
                 min={1}
                 max={180}
                 value={draftSettings.long_break_minutes}
                 onChange={(e) => setDraftNumber('long_break_minutes', e.target.value)}
-                className={`${inputCls} mt-1.5`}
+                className={inputCls}
               />
             </label>
-            <label className="block text-[12px] text-gray-500">
+            <label className="block text-[12px] font-medium text-gray-500">
               长休息周期
               <input
                 type="number"
@@ -403,7 +230,7 @@ export default function PomodoroPanel() {
                 max={12}
                 value={draftSettings.long_break_interval}
                 onChange={(e) => setDraftNumber('long_break_interval', e.target.value)}
-                className={`${inputCls} mt-1.5`}
+                className={inputCls}
               />
             </label>
           </div>
@@ -412,23 +239,30 @@ export default function PomodoroPanel() {
           </div>
         </div>
 
-        <div className="bg-white border border-gray-200 p-6">
-          <h3 className="text-[14px] font-bold text-gray-900 mb-4">最近会话</h3>
+        <div className="apple-card p-5">
+          <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-gray-900 mb-3.5">最近会话</h3>
           {isLoading ? (
             <div className="text-[12px] text-gray-400">加载中...</div>
           ) : recentSessions.length === 0 ? (
-            <div className="text-[12px] text-gray-400">暂无完成记录</div>
+            <div className="text-[12px] text-gray-400 py-4 text-center">暂无完成记录</div>
           ) : (
-            <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
               {recentSessions.map((item) => (
-                <div key={item.id} className="border border-gray-200 p-3 bg-gray-50/40">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[12px] font-bold text-gray-900">
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-[var(--border-hairline)] px-3.5 py-2.5 bg-[var(--surface-subtle)] flex items-center justify-between"
+                >
+                  <div>
+                    <div className="text-[12.5px] font-semibold text-gray-900">
                       {getSessionLabel(item.session_type)}
-                    </span>
-                    <span className="text-[11px] text-gray-500">{item.planned_minutes} 分钟</span>
+                    </div>
+                    <div className="text-[11px] text-gray-400 tabular-nums mt-0.5">
+                      {formatDateTime(item.started_at)}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-gray-500">{formatDateTime(item.started_at)}</div>
+                  <span className="text-[11px] font-medium tabular-nums text-gray-600 bg-[var(--surface-elevated)] border border-[var(--border-hairline)] rounded-lg px-2 py-0.5">
+                    {item.planned_minutes} 分钟
+                  </span>
                 </div>
               ))}
             </div>

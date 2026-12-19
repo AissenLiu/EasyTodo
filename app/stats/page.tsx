@@ -28,21 +28,21 @@ const CustomTooltip = ({ active, payload, label, taskStatus }: { active?: boolea
   if (!active || !payload?.length) return null;
   const total = payload.reduce((s, e) => s + e.value, 0);
   return (
-    <div className="bg-white border border-gray-200 p-3 shadow-sm text-[12px] font-medium min-w-[120px]">
-      <p className="mb-2 text-gray-500">{label}</p>
+    <div className="apple-popover p-3 text-[12px] font-medium min-w-[132px]">
+      <p className="mb-2 text-[11.5px] text-gray-500 tabular-nums">{label}</p>
       {payload.map((entry, i) => (
         <div key={i} className="flex items-center justify-between gap-4 mb-1">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
             <span className="text-gray-700">{entry.name}</span>
           </div>
-          <span className="text-gray-900">{entry.value}</span>
+          <span className="text-gray-900 tabular-nums">{entry.value}</span>
         </div>
       ))}
       {taskStatus === 'all' && payload.length > 1 && (
-        <div className="flex items-center justify-between gap-4 mt-2 pt-2 border-t border-gray-100">
-          <span className="text-gray-700 font-bold">总计</span>
-          <span className="text-gray-900 font-bold">{total}</span>
+        <div className="flex items-center justify-between gap-4 mt-2 pt-2 border-t border-[var(--border-hairline)]">
+          <span className="text-gray-700 font-semibold">总计</span>
+          <span className="text-gray-900 font-semibold tabular-nums">{total}</span>
         </div>
       )}
     </div>
@@ -198,65 +198,114 @@ export default function StatsPage() {
       title="统计看板"
       description="查看您的任务完成趋势与效率分析"
       actions={
-        <div className="text-right">
-          <div className="text-[32px] font-black leading-none">{totalTasks}</div>
-          <div className="text-[11px] text-gray-400 tracking-widest uppercase mt-1">
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-1">
+          <span className="text-[11px] text-gray-500">
             {taskStatus === 'all' ? '总计任务' : taskStatus === 'completed' ? '已完成任务' : '未完成任务'}
-          </div>
+          </span>
+          <span className="text-[14px] font-semibold tabular-nums text-gray-900">{totalTasks}</span>
         </div>
       }
     >
 
           {/* Controls */}
-          <div className="flex items-center justify-between mb-8 border-b border-gray-200">
-            <div className="flex">
-              {(['daily', 'weekly', 'monthly'] as const).map((r, _, arr) => (
-                <button key={r} onClick={() => setTimeRange(r)}
-                  className={`px-6 py-3 text-[14px] font-medium transition-colors border-b-2 -mb-[1px] ${timeRange === r ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-900'}`}>
-                  {r === 'daily' ? '天' : r === 'weekly' ? '周' : '月'}
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div className="apple-segment">
+              {(['daily', 'weekly', 'monthly'] as const).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setTimeRange(r)}
+                  className={`rounded-[8px] px-4 py-1.5 text-[12.5px] font-medium transition-all ${
+                    timeRange === r
+                      ? 'apple-segment-active'
+                      : 'text-gray-500 hover:text-gray-900'
+                  }`}
+                >
+                  {r === 'daily' ? '按天' : r === 'weekly' ? '按周' : '按月'}
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-4 pb-2">
-              <div className="flex items-center gap-2 mr-2">
-                <div className="flex items-center gap-1 border border-gray-200 bg-gray-50 p-0.5">
-                  <button onClick={handlePrev} className="p-1 hover:bg-white hover:shadow-sm rounded text-gray-500 hover:text-gray-900 transition-all"><ChevronLeft className="w-4 h-4" /></button>
-                  <div className="flex items-center gap-2 text-[12px] font-medium text-gray-700 min-w-[160px] justify-center px-2">
-                    <Calendar className="w-3.5 h-3.5 text-gray-400" />{getDateDisplay()}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-0.5 rounded-[10px] bg-[var(--surface-subtle)] p-0.5">
+                  <button
+                    onClick={handlePrev}
+                    className="p-1.5 rounded-[8px] text-gray-500 hover:bg-[var(--surface-elevated)] hover:text-gray-900 transition-all"
+                    aria-label="上一周期"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-gray-700 min-w-[152px] justify-center px-2 tabular-nums">
+                    <Calendar className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                    <span>{getDateDisplay()}</span>
                   </div>
-                  <button onClick={handleNext} className="p-1 hover:bg-white hover:shadow-sm rounded text-gray-500 hover:text-gray-900 transition-all"><ChevronRight className="w-4 h-4" /></button>
+                  <button
+                    onClick={handleNext}
+                    className="p-1.5 rounded-[8px] text-gray-500 hover:bg-[var(--surface-elevated)] hover:text-gray-900 transition-all"
+                    aria-label="下一周期"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button onClick={handleToday} disabled={isCurrentPeriod}
-                  className={`px-3 py-1 text-[12px] font-medium border transition-colors ${isCurrentPeriod ? 'text-gray-400 bg-gray-50 border-transparent cursor-not-allowed' : 'text-gray-600 bg-gray-50 border-gray-200 hover:bg-white hover:text-gray-900'}`}>
+                <button
+                  onClick={handleToday}
+                  disabled={isCurrentPeriod}
+                  className="apple-btn-secondary px-3 py-1.5 text-[12px]"
+                >
                   {getTodayLabel()}
                 </button>
               </div>
-              <div className="flex border border-gray-200 bg-gray-50 p-0.5">
+
+              <div className="apple-segment">
                 {(['all', 'completed', 'uncompleted'] as const).map(s => (
-                  <button key={s} onClick={() => setTaskStatus(s)}
-                    className={`px-4 py-1 text-[12px] font-medium transition-colors ${taskStatus === s ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-900 border border-transparent'}`}>
+                  <button
+                    key={s}
+                    onClick={() => setTaskStatus(s)}
+                    className={`rounded-[8px] px-3 py-1 text-[12px] font-medium transition-all ${
+                      taskStatus === s
+                        ? 'apple-segment-active'
+                        : 'text-gray-500 hover:text-gray-900'
+                    }`}
+                  >
                     {s === 'all' ? '全部' : s === 'completed' ? '已完成' : '未完成'}
                   </button>
                 ))}
               </div>
-              <div className="flex border border-gray-200 bg-gray-50 p-0.5">
-                <button onClick={() => setChartType('bar')}
-                  className={`p-1 transition-colors ${chartType === 'bar' ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-900 border border-transparent'}`}>
-                  <BarChart3 className="w-4 h-4" />
+
+              <div className="apple-segment">
+                <button
+                  onClick={() => setChartType('bar')}
+                  className={`rounded-[8px] p-1.5 transition-all ${
+                    chartType === 'bar'
+                      ? 'apple-segment-active'
+                      : 'text-gray-500 hover:text-gray-900'
+                  }`}
+                  aria-label="柱状图"
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
                 </button>
-                <button onClick={() => setChartType('line')}
-                  className={`p-1 transition-colors ${chartType === 'line' ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-900 border border-transparent'}`}>
-                  <LineChartIcon className="w-4 h-4" />
+                <button
+                  onClick={() => setChartType('line')}
+                  className={`rounded-[8px] p-1.5 transition-all ${
+                    chartType === 'line'
+                      ? 'apple-segment-active'
+                      : 'text-gray-500 hover:text-gray-900'
+                  }`}
+                  aria-label="折线图"
+                >
+                  <LineChartIcon className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
           </div>
 
           {/* Chart Area */}
-          <div className="flex-1 min-h-[400px] w-full border border-gray-200 p-8 bg-white">
+          <div className="apple-card flex-1 min-h-[400px] w-full p-6">
             <div className="mb-6 flex justify-between items-center">
-              <h3 className="text-[13px] font-bold text-gray-900">任务数量趋势</h3>
-              <span className="text-[11px] text-gray-400 bg-gray-50 px-2 py-1 border border-gray-200">峰值: {maxTasks}</span>
+              <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-gray-900">任务数量趋势</h3>
+              <span className="rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-medium text-gray-500 tabular-nums">
+                峰值 {maxTasks}
+              </span>
             </div>
             {totalTasks === 0 ? (
               <div className="h-[400px] flex items-center justify-center text-gray-400 text-[13px]">
@@ -271,8 +320,8 @@ export default function StatsPage() {
                       <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: chartAxisColor }} dy={10} interval={timeRange === 'daily' ? 2 : timeRange === 'monthly' ? 2 : 0} />
                       <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: chartAxisColor }} allowDecimals={false} />
                       <Tooltip cursor={{ fill: chartCursorColor }} content={<CustomTooltip taskStatus={taskStatus} />} />
-                      {taskStatus !== 'uncompleted' && <Bar dataKey="completed" name="已完成" stackId="a" fill={completedColor} radius={0} barSize={timeRange === 'monthly' ? 12 : timeRange === 'daily' ? 16 : 32} />}
-                      {taskStatus !== 'completed' && <Bar dataKey="uncompleted" name="未完成" stackId="a" fill={uncompletedColor} radius={0} barSize={timeRange === 'monthly' ? 12 : timeRange === 'daily' ? 16 : 32} />}
+                      {taskStatus !== 'uncompleted' && <Bar dataKey="completed" name="已完成" stackId="a" fill={completedColor} radius={taskStatus === 'completed' ? [5, 5, 0, 0] : [0, 0, 0, 0]} barSize={timeRange === 'monthly' ? 12 : timeRange === 'daily' ? 16 : 32} />}
+                      {taskStatus !== 'completed' && <Bar dataKey="uncompleted" name="未完成" stackId="a" fill={uncompletedColor} radius={[5, 5, 0, 0]} barSize={timeRange === 'monthly' ? 12 : timeRange === 'daily' ? 16 : 32} />}
                     </BarChart>
                   ) : (
                     <LineChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>

@@ -3,7 +3,10 @@
 import { useState, useEffect } from 'react';
 import { ChevronDown, Plus, Check, Save } from 'lucide-react';
 import PageShell from '@/components/PageShell';
+import AppIconMark from '@/components/AppIconMark';
 import { useCommands } from '@/hooks/useCommands';
+import { useAppIcon } from '@/hooks/useAppIcon';
+import { APP_ICONS, type AppIconId } from '@/lib/appIcons';
 import CommandEditor from '@/components/CommandEditor';
 import BotEditor, { Bot } from '@/components/BotEditor';
 
@@ -22,6 +25,8 @@ const POPULAR_MODELS = [
 
 export default function SettingsPage() {
   const { commands, isLoaded, addCommand, updateCommand, deleteCommand } = useCommands();
+  const { appIcon, selectAppIcon } = useAppIcon();
+  const [iconSavedTip, setIconSavedTip] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
 
   // Model settings state
@@ -116,6 +121,12 @@ export default function SettingsPage() {
     }
   };
 
+  const handleSelectIcon = async (nextId: AppIconId) => {
+    await selectAppIcon(nextId);
+    setIconSavedTip(true);
+    window.setTimeout(() => setIconSavedTip(false), 1800);
+  };
+
   const handleSaveModelSettings = async () => {
     setIsSavingModel(true);
     const effectiveModel = isCustomModel ? customModel : model;
@@ -170,44 +181,114 @@ export default function SettingsPage() {
       width="narrow"
     >
 
-        <div className="space-y-16">
+        <div className="space-y-6 pb-8">
+          {/* Desktop Icon Style Section */}
+          <section id="icon-settings" className="apple-card p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+                  桌面图标
+                </h2>
+                <p className="text-[12px] text-gray-400 mt-0.5">
+                  切换应用图标样式，实时同步至侧边栏、浏览器标签页与桌面端窗口 / 托盘 / Dock
+                </p>
+              </div>
+              {iconSavedTip && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-600 animate-apple-pop">
+                  <Check className="w-3 h-3" />
+                  已应用
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {APP_ICONS.map((item) => {
+                const selected = appIcon === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void handleSelectIcon(item.id)}
+                    className={`group relative flex flex-col items-center gap-2.5 rounded-2xl border p-4 text-center transition-all active:scale-[0.98] ${
+                      selected
+                        ? 'border-gray-900 bg-[var(--surface-elevated)] shadow-[var(--shadow-card-float)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-control)] hover:bg-[var(--surface-elevated)]'
+                    }`}
+                  >
+                    {selected && (
+                      <span className="absolute top-2.5 right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-gray-900 text-white animate-apple-check">
+                        <Check className="w-3 h-3" strokeWidth={3} />
+                      </span>
+                    )}
+                    <AppIconMark
+                      iconId={item.id}
+                      size={56}
+                      className="group-hover:scale-[1.05] transition-transform"
+                    />
+                    <div className="min-w-0 w-full">
+                      <div className="text-[13px] font-semibold text-gray-900">{item.name}</div>
+                      <div className="text-[11px] text-gray-400 mt-0.5 truncate">
+                        {item.tagline}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Model Settings Section */}
-          <div id="model-settings" className="space-y-8">
-            <div className="border-b border-gray-100 pb-4">
-              <h2 className="text-[13px] font-bold text-gray-500 tracking-widest">大模型设置</h2>
+          <section id="model-settings" className="apple-card p-6 space-y-5">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+                大模型设置
+              </h2>
+              <p className="text-[12px] text-gray-400 mt-0.5">
+                用于 AI 智能提取待办，密钥仅保存在本机数据库
+              </p>
             </div>
 
             {isLoadingSettings ? (
-              <div className="text-sm text-gray-400 animate-pulse">加载中...</div>
+              <div className="text-[13px] text-gray-400 animate-pulse py-2">加载中...</div>
             ) : (
-              <div className="space-y-10">
+              <div className="space-y-4">
                 <div>
-                  <label className="block text-[13px] font-medium text-gray-400 mb-3">接口地址</label>
+                  <label className="block text-[12px] font-medium text-gray-500 mb-1.5">
+                    接口地址
+                  </label>
                   <input
                     type="text"
                     value={apiBase}
                     onChange={e => setApiBase(e.target.value)}
                     placeholder="https://api.openai.com/v1"
-                    className="w-full text-[15px] bg-transparent focus:outline-none placeholder:text-gray-200 text-gray-900 border-b border-gray-200 pb-2 focus:border-gray-500 transition-colors"
+                    className="apple-input"
                   />
-                  <p className="text-[11px] text-gray-400 mt-2">兼容 OpenAI API 格式的接口地址</p>
+                  <p className="text-[11px] text-gray-400 mt-1.5">
+                    兼容 OpenAI API 格式的接口地址
+                  </p>
                 </div>
 
                 <div>
-                  <label className="block text-[13px] font-medium text-gray-400 mb-3">API 密钥</label>
+                  <label className="block text-[12px] font-medium text-gray-500 mb-1.5">
+                    API 密钥
+                  </label>
                   <input
                     type="password"
                     value={apiKey}
                     onChange={e => setApiKey(e.target.value)}
                     placeholder="sk-..."
-                    className="w-full text-[15px] bg-transparent focus:outline-none placeholder:text-gray-200 text-gray-900 border-b border-gray-200 pb-2 focus:border-gray-500 transition-colors"
+                    className="apple-input"
                   />
-                  <p className="text-[11px] text-gray-400 mt-2">密钥仅存储在本地数据库中，不会上传到任何服务器</p>
+                  <p className="text-[11px] text-gray-400 mt-1.5">
+                    密钥仅存储在本地数据库中，不会上传到任何服务器
+                  </p>
                 </div>
 
                 <div>
-                  <label className="block text-[13px] font-medium text-gray-400 mb-3">模型</label>
-                  <div className="relative mb-3">
+                  <label className="block text-[12px] font-medium text-gray-500 mb-1.5">
+                    模型
+                  </label>
+                  <div className="relative">
                     <select
                       value={isCustomModel ? 'custom' : model}
                       onChange={e => {
@@ -219,14 +300,14 @@ export default function SettingsPage() {
                           setModel(e.target.value);
                         }
                       }}
-                      className="w-full text-[15px] bg-transparent focus:outline-none appearance-none cursor-pointer text-gray-900 border-b border-gray-200 pb-2 focus:border-gray-500 transition-colors"
+                      className="apple-input appearance-none cursor-pointer pr-9"
                     >
                       {POPULAR_MODELS.map(m => (
                         <option key={m} value={m}>{m}</option>
                       ))}
                       <option value="custom">自定义模型...</option>
                     </select>
-                    <ChevronDown className="absolute right-0 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none" />
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                   </div>
                   {isCustomModel && (
                     <input
@@ -234,7 +315,7 @@ export default function SettingsPage() {
                       value={customModel}
                       onChange={e => setCustomModel(e.target.value)}
                       placeholder="输入自定义模型名称，如 moonshot-v1-8k"
-                      className="w-full text-[14px] bg-gray-50 border border-gray-200 px-3 py-2 focus:outline-none focus:border-gray-400 focus:bg-white transition-colors rounded mt-2"
+                      className="apple-input mt-2.5"
                     />
                   )}
                 </div>
@@ -243,16 +324,16 @@ export default function SettingsPage() {
                   <button
                     onClick={handleSaveModelSettings}
                     disabled={isSavingModel}
-                    className="flex items-center gap-2 px-5 py-2.5 text-[13px] font-medium bg-gray-900 text-white hover:bg-gray-800 transition-colors rounded disabled:opacity-50"
+                    className="apple-btn-primary px-4 py-2 text-[12.5px]"
                   >
                     {modelSaved ? (
                       <>
-                        <Check className="w-4 h-4 text-green-400" />
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
                         保存成功
                       </>
                     ) : (
                       <>
-                        <Save className="w-4 h-4" />
+                        <Save className="w-3.5 h-3.5" />
                         保存大模型设置
                       </>
                     )}
@@ -260,22 +341,29 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
-          </div>
+          </section>
 
           {/* Bot Settings Section */}
-          <div id="bot-settings" className="space-y-8">
-            <div className="border-b border-gray-100 pb-4 flex items-center justify-between">
-              <h2 className="text-[13px] font-bold text-gray-500 tracking-widest">机器人设置</h2>
+          <section id="bot-settings" className="apple-card p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+                  机器人设置
+                </h2>
+                <p className="text-[12px] text-gray-400 mt-0.5">
+                  配置企业微信 / 飞书 / 钉钉 Webhook，用于任务到期推送提醒
+                </p>
+              </div>
               <button
                 onClick={() => setIsAddingBot(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                className="apple-btn-secondary shrink-0 px-3 py-1.5 text-[12px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 新增机器人
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               {isAddingBot && (
                 <BotEditor
                   bot={{ id: '', name: '', webhook: '' }}
@@ -298,30 +386,37 @@ export default function SettingsPage() {
                 />
               ))}
 
-              {!isLoadedBots && <div className="text-sm text-gray-400 py-4 animate-pulse">加载中...</div>}
-              
+              {!isLoadedBots && <div className="text-[13px] text-gray-400 py-4 animate-pulse">加载中...</div>}
+
               {isLoadedBots && bots.length === 0 && !isAddingBot && (
-                <div className="py-8 text-center text-gray-400 text-[13px]">
-                  暂无机器人配置，点击上方「新增机器人」创建
+                <div className="rounded-xl border border-dashed border-[var(--border-control)] py-8 text-center text-gray-400 text-[12.5px]">
+                  暂无机器人配置，点击右上角「新增机器人」创建
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
           {/* Command Settings Section */}
-          <div id="command-settings" className="space-y-8">
-            <div className="border-b border-gray-100 pb-4 flex items-center justify-between">
-              <h2 className="text-[13px] font-bold text-gray-500 tracking-widest">命令设置</h2>
+          <section id="command-settings" className="apple-card p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+                  快捷指令
+                </h2>
+                <p className="text-[12px] text-gray-400 mt-0.5">
+                  在任务输入框键入 / 触发，一键展开为一组常用待办模板
+                </p>
+              </div>
               <button
                 onClick={() => setIsAdding(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                className="apple-btn-secondary shrink-0 px-3 py-1.5 text-[12px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 新增快捷指令
               </button>
             </div>
 
-            <div className="space-y-8">
+            <div className="space-y-3">
               {isAdding && (
                 <CommandEditor
                   command={{
@@ -349,82 +444,80 @@ export default function SettingsPage() {
                 />
               ))}
 
-              {!isLoaded && <div className="text-sm text-gray-400 py-4 animate-pulse">加载中...</div>}
+              {!isLoaded && <div className="text-[13px] text-gray-400 py-4 animate-pulse">加载中...</div>}
 
               {isLoaded && commands.length === 0 && !isAdding && (
-                <div className="py-8 text-center text-gray-400 text-[13px]">
-                  暂无快捷指令，点击上方「新增快捷指令」创建
+                <div className="rounded-xl border border-dashed border-[var(--border-control)] py-8 text-center text-gray-400 text-[12.5px]">
+                  暂无快捷指令，点击右上角「新增快捷指令」创建
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
           {/* MCP Settings Section */}
-          <div id="mcp-settings" className="space-y-8">
-            <div className="border-b border-gray-100 pb-4">
-              <h2 className="text-[13px] font-bold text-gray-500 tracking-widest">MCP 接入</h2>
+          <section id="mcp-settings" className="apple-card p-6 space-y-5">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-gray-900">
+                MCP 接入
+              </h2>
+              <p className="text-[12px] text-gray-400 mt-0.5 leading-relaxed">
+                内置 26 个工具，覆盖待办、备忘录、倒计时、番茄钟、任务统计、快捷指令与剪切板历史。粘贴配置至 Claude Code、Cursor、Cherry Studio 等客户端即可接入。
+              </p>
             </div>
 
-            <div className="space-y-10">
-              <p className="text-[13px] text-gray-500 leading-relaxed">
-                本应用已内置 MCP 服务，共 29 个工具，覆盖待办、备忘录、倒计时、番茄钟、统计报告、快捷指令与剪切板历史。把下面的配置粘进 Claude Code、Cursor、Cherry Studio 等客户端即可接入。
-              </p>
-
+            <div className="space-y-5">
               <div>
-                <label className="block text-[13px] font-medium text-gray-400 mb-3">服务地址</label>
-                <div className="flex items-start gap-3">
-                  <code className="flex-1 text-[13px] font-mono bg-gray-50 border border-gray-200 px-3 py-2.5 rounded text-gray-900 break-all">
+                <label className="block text-[12px] font-medium text-gray-500 mb-1.5">服务地址</label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 text-[12.5px] font-mono bg-[var(--surface-subtle)] border border-[var(--border-hairline)] px-3 py-2 rounded-xl text-gray-900 break-all">
                     {mcpUrl || '读取中…'}
                   </code>
                   <button
                     onClick={() => copyText('url', mcpUrl)}
-                    className="shrink-0 px-3 py-2.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                    className="apple-btn-secondary shrink-0 px-3 py-2 text-[12px]"
                   >
                     {copiedKey === 'url' ? '已复制' : '复制'}
                   </button>
                 </div>
-                <p className="text-[11px] text-gray-400 mt-2">
-                  只监听本机回环地址，不对局域网或公网开放，并已校验 Host 与 Origin，防止网页借用本机服务。
+                <p className="text-[11px] text-gray-400 mt-1.5">
+                  仅监听本机回环地址，不对局域网或公网开放，并已校验 Host 与 Origin。
                 </p>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-3">
-                  <label className="block text-[13px] font-medium text-gray-400">Streamable HTTP 配置</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[12px] font-medium text-gray-500">Streamable HTTP 配置</label>
                   <button
                     onClick={() => copyText('http', mcpHttpSnippet)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                    className="apple-btn-secondary px-2.5 py-1 text-[11.5px]"
                   >
                     {copiedKey === 'http' ? '已复制' : '复制'}
                   </button>
                 </div>
-                <pre className="text-[12px] font-mono bg-gray-50 border border-gray-200 px-3 py-3 rounded text-gray-700 overflow-x-auto whitespace-pre">{mcpHttpSnippet}</pre>
+                <pre className="text-[12px] font-mono bg-[var(--surface-subtle)] border border-[var(--border-hairline)] px-3.5 py-3 rounded-xl text-gray-700 overflow-x-auto whitespace-pre leading-relaxed">{mcpHttpSnippet}</pre>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-3">
-                  <label className="block text-[13px] font-medium text-gray-400">stdio 客户端配置</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[12px] font-medium text-gray-500">stdio 客户端配置</label>
                   <button
                     onClick={() => copyText('stdio', mcpStdioSnippet)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-900 rounded transition-colors border border-gray-200"
+                    className="apple-btn-secondary px-2.5 py-1 text-[11.5px]"
                   >
                     {copiedKey === 'stdio' ? '已复制' : '复制'}
                   </button>
                 </div>
-                <pre className="text-[12px] font-mono bg-gray-50 border border-gray-200 px-3 py-3 rounded text-gray-700 overflow-x-auto whitespace-pre">{mcpStdioSnippet}</pre>
-                <p className="text-[11px] text-gray-400 mt-2">
-                  仅支持 stdio 的客户端（例如部分版本的 Claude Desktop）用这段，它会通过 mcp-remote 转发到上面的地址。
+                <pre className="text-[12px] font-mono bg-[var(--surface-subtle)] border border-[var(--border-hairline)] px-3.5 py-3 rounded-xl text-gray-700 overflow-x-auto whitespace-pre leading-relaxed">{mcpStdioSnippet}</pre>
+                <p className="text-[11px] text-gray-400 mt-1.5">
+                  仅支持 stdio 的客户端（如部分版本 Claude Desktop）可通过 mcp-remote 转发到上述地址。
                 </p>
               </div>
 
-              <div>
-                <label className="block text-[13px] font-medium text-gray-400 mb-3">调用记录</label>
-                <p className="text-[13px] text-gray-500 leading-relaxed">
-                  每次工具调用都会写入本机数据库的 <code className="font-mono text-[12px] text-gray-700">mcp_audit_logs</code> 表，包含工具名、入参与耗时。当前未启用令牌鉴权，本机上的任何程序都能读写这些数据。
-                </p>
+              <div className="rounded-xl bg-[var(--surface-subtle)] px-3.5 py-3 text-[12px] text-gray-500 leading-relaxed">
+                每次工具调用都会写入本机数据库的 <code className="font-mono text-[11.5px] text-gray-700">mcp_audit_logs</code> 表，包含工具名、入参与耗时。当前未启用令牌鉴权，本机程序均可访问。
               </div>
             </div>
-          </div>
+          </section>
         </div>
     </PageShell>
   );

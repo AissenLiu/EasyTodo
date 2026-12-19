@@ -5,7 +5,7 @@ import { registerCommandTools } from '@/lib/mcp/tools/commands';
 import { registerCountdownTools } from '@/lib/mcp/tools/countdowns';
 import { registerMemoTools } from '@/lib/mcp/tools/memos';
 import { registerPomodoroTools } from '@/lib/mcp/tools/pomodoro';
-import { registerReportTools } from '@/lib/mcp/tools/reports';
+import { registerStatsTools } from '@/lib/mcp/tools/stats';
 import { registerSettingsTools } from '@/lib/mcp/tools/settings';
 import { registerTaskTools } from '@/lib/mcp/tools/tasks';
 
@@ -16,7 +16,7 @@ export const MCP_SERVER_INFO = {
 
 export const MCP_INSTRUCTIONS = [
   '极简待办（本地桌面待办应用）的 MCP 服务。',
-  '可以读写待办、备忘录、倒计时、番茄钟设置与统计、日报周报、快捷指令和剪切板历史。',
+  '可以读写待办、备忘录、倒计时、番茄钟设置与统计、快捷指令和剪切板历史。',
   '日期字段支持「今天 / 明天 / 昨天」或 2026-09-12 这类写法。',
   '删除类操作不可撤销，执行前请与用户确认。',
 ].join('\n');
@@ -78,7 +78,7 @@ export function buildTodoMcpServer(server: McpServer) {
   registerMemoTools(server);
   registerCountdownTools(server);
   registerPomodoroTools(server);
-  registerReportTools(server);
+  registerStatsTools(server);
   registerCommandTools(server);
   registerClipboardTools(server);
   registerSettingsTools(server);
